@@ -75,6 +75,7 @@
     puzzlesSolved: 0,
     solveFlash: 0,
     spotlightAngle: 0,
+    vents: [],
     player: {
       x: CENTER.x,
       y: CENTER.y + 150,
@@ -121,6 +122,23 @@
     state.targetBearing = (slot / 12) * TAU;
   }
 
+  function createVents() {
+    const vents = [];
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * TAU + Math.PI / 6;
+      const r = 312;
+      vents.push({
+        x: CENTER.x + Math.cos(a) * r,
+        y: CENTER.y + Math.sin(a) * r,
+        radius: 24,
+        status: "inactive", // "inactive" | "warning" | "active"
+        timer: 2.0 + i * 1.1,
+        hasHitPlayer: false,
+      });
+    }
+    return vents;
+  }
+
   function createRings() {
     return RING_CONFIGS.map((cfg, index) => ({
       ...cfg,
@@ -144,6 +162,7 @@
     state.player.vy = 0;
     state.player.angle = -Math.PI / 2;
     state.rings = createRings();
+    state.vents = createVents();
     state.projectiles = [];
     state.particles = [];
     state.pulseWave = null;
@@ -335,6 +354,40 @@
 
     // Rotate chamber spotlight cone
     state.spotlightAngle = normalizeAngle(state.spotlightAngle + 0.35 * dt);
+
+    // Update basalt vents (inactive -> warning -> active eruption)
+    for (const vent of state.vents) {
+      vent.timer -= dt;
+      if (vent.status === "inactive") {
+        if (vent.timer <= 0) {
+          vent.status = "warning";
+          vent.timer = 1.6;
+        }
+      } else if (vent.status === "warning") {
+        if (vent.timer <= 0) {
+          vent.status = "active";
+          vent.timer = 1.2;
+          vent.hasHitPlayer = false;
+          spawnParticles(vent.x, vent.y, "#ff5a1f", 16);
+        }
+      } else if (vent.status === "active") {
+        const dist = Math.hypot(state.player.x - vent.x, state.player.y - vent.y);
+        if (!vent.hasHitPlayer && dist <= vent.radius + state.player.radius) {
+          vent.hasHitPlayer = true;
+          state.stability = Math.max(0, state.stability - 15);
+          state.combo = 1;
+          spawnParticles(state.player.x, state.player.y, "#ff3b30", 14);
+          updateHud();
+          if (state.stability <= 0) {
+            endGame();
+          }
+        }
+        if (vent.timer <= 0) {
+          vent.status = "inactive";
+          vent.timer = 4.0 + Math.random() * 3.0;
+        }
+      }
+    }
 
     // Spawn projectiles
     state.spawnTimer -= dt;
@@ -540,6 +593,60 @@
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  function drawVents() {
+    const t = state.lastTime * 0.001;
+    for (const vent of state.vents) {
+      ctx.save();
+      // Basalt crater rim
+      ctx.fillStyle = "#161114";
+      ctx.strokeStyle = "#3a2d30";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(vent.x, vent.y, vent.radius, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      if (vent.status === "inactive") {
+        ctx.fillStyle = "rgba(255, 90, 31, 0.18)";
+        ctx.beginPath();
+        ctx.arc(vent.x, vent.y, vent.radius * 0.45, 0, TAU);
+        ctx.fill();
+      } else if (vent.status === "warning") {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 16);
+        const progress = 1 - vent.timer / 1.6;
+        // Expanding telegraph ring
+        ctx.strokeStyle = `rgba(255, 190, 77, ${0.45 + pulse * 0.45})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(vent.x, vent.y, vent.radius * (0.4 + progress * 0.6), 0, TAU);
+        ctx.stroke();
+
+        // Warning glow inside crater
+        ctx.fillStyle = `rgba(255, 110, 30, ${0.35 + pulse * 0.4})`;
+        ctx.beginPath();
+        ctx.arc(vent.x, vent.y, vent.radius * 0.65, 0, TAU);
+        ctx.fill();
+      } else if (vent.status === "active") {
+        const glow = ctx.createRadialGradient(
+          vent.x,
+          vent.y,
+          4,
+          vent.x,
+          vent.y,
+          vent.radius * 1.4
+        );
+        glow.addColorStop(0, "#fff3b0");
+        glow.addColorStop(0.5, "#ff5a1f");
+        glow.addColorStop(1, "rgba(255, 50, 10, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(vent.x, vent.y, vent.radius * 1.4, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   function drawCore() {
@@ -868,6 +975,7 @@
 
   function render() {
     drawBackground();
+    drawVents();
     drawRings();
     drawCore();
     drawProjectiles();
