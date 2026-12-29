@@ -68,32 +68,81 @@
       label: "Tutorial",
       bearingDeg: 60,
       objective: "Align all 3 gates to 60° (No hazards)",
+      timeLimit: 60,
+      tolerance: 0.24,
+      ringSpeedMult: 0.7,
+      warnDur: 1.7,
+      activeDur: 1.1,
+      cooldown: [4.0, 6.0],
+      ventOrbitSpeed: 0,
+      halfCone: 0.5,
+      spotlightSpeed: 0.28,
     },
     {
       level: 2,
       label: "Spotlight",
       bearingDeg: 150,
       objective: "Align to 150° inside the rotating spotlight",
+      timeLimit: 50,
+      tolerance: 0.2,
+      ringSpeedMult: 1.0,
+      warnDur: 1.7,
+      activeDur: 1.1,
+      cooldown: [4.0, 6.0],
+      ventOrbitSpeed: 0,
+      halfCone: 0.48,
+      spotlightSpeed: 0.3,
     },
     {
       level: 3,
       label: "Pillars",
       bearingDeg: 225,
       objective: "Navigate pillars & align to 225°",
+      timeLimit: 42,
+      tolerance: 0.16,
+      ringSpeedMult: 1.25,
+      warnDur: 1.35,
+      activeDur: 1.2,
+      cooldown: [2.8, 3.8],
+      ventOrbitSpeed: 0,
+      halfCone: 0.42,
+      spotlightSpeed: 0.38,
     },
     {
       level: 4,
       label: "Orbiting",
       bearingDeg: 315,
       objective: "Dodge orbiting vents & align to 315°",
+      timeLimit: 35,
+      tolerance: 0.13,
+      ringSpeedMult: 1.5,
+      warnDur: 1.05,
+      activeDur: 1.3,
+      cooldown: [2.0, 2.6],
+      ventOrbitSpeed: 0.36,
+      halfCone: 0.36,
+      spotlightSpeed: 0.46,
     },
     {
       level: 5,
       label: "Final",
       bearingDeg: 105,
       objective: "Final Trial: Align to 105° before dawn",
+      timeLimit: 28,
+      tolerance: 0.1,
+      ringSpeedMult: 1.75,
+      warnDur: 0.85,
+      activeDur: 1.4,
+      cooldown: [1.6, 2.1],
+      ventOrbitSpeed: 0.48,
+      halfCone: 0.32,
+      spotlightSpeed: 0.52,
     },
   ];
+
+  function getLevelConfig(level = state.level) {
+    return LEVEL_INFO[Math.max(0, Math.min(LEVEL_INFO.length - 1, level - 1))];
+  }
 
   const STORAGE_KEY = "magma_astrolabe_unlocked";
 
@@ -149,8 +198,7 @@
   }
 
   function checkStarTriangulation() {
-    const tolerance =
-      state.level >= 5 ? 0.09 : state.level >= 4 ? 0.12 : state.level >= 3 ? 0.16 : 0.22;
+    const { tolerance } = getLevelConfig();
     const target = state.targetBearing;
     const ringMatches = state.rings.map(
       (ring) => Math.abs(angleDiff(ring.angle, target)) <= tolerance
@@ -218,7 +266,7 @@
     state.puzzlesSolved = startLevel - 1;
     state.level = startLevel;
     state.solveFlash = 0;
-    state.timeLeft = startLevel >= 5 ? 20 : Math.max(25, 45 - (startLevel - 1) * 2);
+    state.timeLeft = getLevelConfig(startLevel).timeLimit;
     pickNextTargetBearing();
     state.player.x = CENTER.x;
     state.player.y = CENTER.y + 150;
@@ -395,9 +443,9 @@
       p.angle = Math.atan2(p.vy, p.vx);
     }
 
-    // Independent ambient rotation for all three rings (faster in Level 3+, 4+, and 5)
-    const ringSpeedMult =
-      state.level >= 5 ? 2.0 : state.level >= 4 ? 1.7 : state.level >= 3 ? 1.35 : 1;
+    // Independent ambient rotation for all three rings
+    const { ringSpeedMult, spotlightSpeed, warnDur, activeDur, cooldown, ventOrbitSpeed } =
+      getLevelConfig();
     for (let i = 0; i < state.rings.length; i += 1) {
       if (state.dragRing === i) continue;
       state.rings[i].angle = normalizeAngle(
@@ -442,7 +490,7 @@
         localStorage.setItem(STORAGE_KEY, String(state.unlockedLevel));
         renderLevelSelect();
       }
-      state.timeLeft = state.level >= 5 ? 20 : Math.max(25, 45 - state.puzzlesSolved * 2);
+      state.timeLeft = getLevelConfig(state.level).timeLimit;
       state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
       const tx = CENTER.x + Math.cos(state.targetBearing) * 362;
       const ty = CENTER.y + Math.sin(state.targetBearing) * 362;
@@ -466,18 +514,13 @@
       return;
     }
 
-    // Rotate chamber spotlight cone (faster in Level 5)
-    const spotlightSpeed = state.level >= 5 ? 0.55 : 0.35;
+    // Rotate chamber spotlight cone
     state.spotlightAngle = normalizeAngle(state.spotlightAngle + spotlightSpeed * dt);
 
     // Update basalt vents (inactive -> warning -> active eruption); disabled in Level 1 tutorial
     if (state.level > 1) {
-      const warnDur = state.level >= 5 ? 0.75 : state.level >= 4 ? 0.9 : state.level >= 3 ? 1.2 : 1.6;
-      const activeDur = state.level >= 5 ? 1.5 : state.level >= 4 ? 1.4 : state.level >= 3 ? 1.3 : 1.2;
-      const ventOrbitSpeed = state.level >= 5 ? 0.58 : 0.42;
       state.vents.forEach((vent, idx) => {
-        // Level 4+: moving basalt vents orbiting the chamber
-        if (state.level >= 4) {
+        if (ventOrbitSpeed > 0) {
           vent.baseAngle = normalizeAngle(vent.baseAngle + vent.orbitDir * ventOrbitSpeed * dt);
           vent.x = CENTER.x + Math.cos(vent.baseAngle) * vent.orbitRadius;
           vent.y = CENTER.y + Math.sin(vent.baseAngle) * vent.orbitRadius;
@@ -509,14 +552,7 @@
           }
           if (vent.timer <= 0) {
             vent.status = "inactive";
-            // Level 3+: timed alternating wave eruptions; Level 4+/5: faster hazard cycles
-            if (state.level >= 5) {
-              vent.timer = idx % 2 === 0 ? 1.4 : 1.9;
-            } else if (state.level >= 4) {
-              vent.timer = idx % 2 === 0 ? 1.8 : 2.4;
-            } else {
-              vent.timer = state.level >= 3 ? (idx % 2 === 0 ? 2.5 : 3.8) : 4.0 + Math.random() * 3.0;
-            }
+            vent.timer = idx % 2 === 0 ? cooldown[0] : cooldown[1];
           }
         }
       });
@@ -1124,7 +1160,7 @@
   }
 
   function drawSpotlightOverlay() {
-    const halfCone = state.level >= 5 ? 0.3 : 0.44;
+    const { halfCone } = getLevelConfig();
     const startAngle = state.spotlightAngle - halfCone;
     const endAngle = state.spotlightAngle + halfCone;
     const reach = 580;
