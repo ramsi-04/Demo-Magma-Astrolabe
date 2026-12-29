@@ -63,11 +63,36 @@
   ];
 
   const LEVEL_INFO = [
-    { level: 1, label: "Tutorial" },
-    { level: 2, label: "Spotlight" },
-    { level: 3, label: "Pillars" },
-    { level: 4, label: "Orbiting" },
-    { level: 5, label: "Final" },
+    {
+      level: 1,
+      label: "Tutorial",
+      bearingDeg: 60,
+      objective: "Align all 3 gates to 60° (No hazards)",
+    },
+    {
+      level: 2,
+      label: "Spotlight",
+      bearingDeg: 150,
+      objective: "Align to 150° inside the rotating spotlight",
+    },
+    {
+      level: 3,
+      label: "Pillars",
+      bearingDeg: 225,
+      objective: "Navigate pillars & align to 225°",
+    },
+    {
+      level: 4,
+      label: "Orbiting",
+      bearingDeg: 315,
+      objective: "Dodge orbiting vents & align to 315°",
+    },
+    {
+      level: 5,
+      label: "Final",
+      bearingDeg: 105,
+      objective: "Final Trial: Align to 105° before dawn",
+    },
   ];
 
   const STORAGE_KEY = "magma_astrolabe_unlocked";
@@ -138,9 +163,8 @@
   }
 
   function pickNextTargetBearing() {
-    const divisions = state.level >= 3 ? 24 : 12;
-    const slot = Math.floor(Math.random() * divisions);
-    state.targetBearing = (slot / divisions) * TAU;
+    const info = LEVEL_INFO[state.level - 1] || LEVEL_INFO[0];
+    state.targetBearing = (info.bearingDeg * Math.PI) / 180;
   }
 
   function createVents() {
@@ -930,6 +954,13 @@
     ctx.fillText(`ACTIVE: ${state.activeRing + 1} · ${active.name.toUpperCase()}`, 18, 28);
     ctx.fillStyle = "#4de2ff";
     ctx.fillText(`LVL ${state.level} · TARGET STAR: ${deg}° (${alignedCount}/3 RINGS)`, 18, 48);
+
+    const levelInfo = LEVEL_INFO[state.level - 1];
+    if (levelInfo && state.mode === "playing") {
+      ctx.fillStyle = "#ffbe4d";
+      ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(`OBJECTIVE: ${levelInfo.objective}`, 18, 68);
+    }
 
     // Player 3 HP gems in top-right corner
     ctx.textAlign = "right";
