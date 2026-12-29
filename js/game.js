@@ -1,0 +1,464 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const ui = {
+    score: document.getElementById("score-value"),
+    combo: document.getElementById("combo-value"),
+    stability: document.getElementById("stability-fill"),
+    pulse: document.getElementById("pulse-fill"),
+    overlay: document.getElementById("overlay"),
+    overlayTitle: document.getElementById("overlay-title"),
+    overlaySubtitle: document.getElementById("overlay-subtitle"),
+    startBtn: document.getElementById("start-btn"),
+  };
+
+  const CENTER = { x: canvas.width / 2, y: canvas.height / 2 };
+  const CORE_RADIUS = 44;
+  const TAU = Math.PI * 2;
+
+  const RING_CONFIGS = [
+    { radius: 115, thickness: 14, gateWidth: 0.78, speed: 3.1 },
+    { radius: 195, thickness: 14, gateWidth: 0.68, speed: 2.5 },
+    { radius: 275, thickness: 14, gateWidth: 0.6, speed: 2.0 },
+  ];
+
+  const state = {
+    mode: "title", // "title" | "playing" | "paused" | "gameover"
+    score: 0,
+    combo: 1,
+    stability: 100,
+    pulseCharge: 0,
+    activeRing: 0,
+    rings: [],
+    projectiles: [],
+    particles: [],
+    pulseWave: null,
+    spawnTimer: 0,
+    elapsed: 0,
+    keys: new Set(),
+    lastTime: 0,
+  };
+
+  function normalizeAngle(angle) {
+    return ((angle % TAU) + TAU) % TAU;
+  }
+
+  function angleDiff(a, b) {
+    const d = normalizeAngle(a - b);
+    return d > Math.PI ? d - TAU : d;
+  }
+
+  function createRings() {
+    return RING_CONFIGS.map((cfg, index) => ({
+      ...cfg,
+      angle: index * 1.1,
+    }));
+  }
+
+  function resetGame() {
+    state.score = 0;
+    state.combo = 1;
+    state.stability = 100;
+    state.pulseCharge = 0;
+    state.activeRing = 0;
+    state.rings = createRings();
+    state.projectiles = [];
+    state.particles = [];
+    state.pulseWave = null;
+    state.spawnTimer = 0.6;
+    state.elapsed = 0;
+    updateHud();
+  }
+
+  function updateHud() {
+    ui.score.textContent = String(state.score);
+    ui.combo.textContent = `x${state.combo}`;
+    ui.stability.style.width = `${Math.max(0, state.stability)}%`;
+    ui.pulse.style.width = `${Math.min(100, state.pulseCharge)}%`;
+  }
+
+  function spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = Math.random() * TAU;
+      const speed = 40 + Math.random() * 140;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        radius: 2 + Math.random() * 3,
+        color,
+      });
+    }
+  }
+
+  function spawnProjectile() {
+    const angle = Math.random() * TAU;
+    const distance = 390;
+    const isEmber = Math.random() < 0.58;
+    const speed = (78 + Math.min(90, state.elapsed * 1.6)) * (isEmber ? 1 : 0.92);
+
+    state.projectiles.push({
+      type: isEmber ? "ember" : "shard",
+      angle,
+      distance,
+      speed,
+      radius: isEmber ? 9 : 10,
+      passedRings: new Set(),
+    });
+  }
+
+  function triggerPulse() {
+    if (state.pulseCharge < 100 || state.mode !== "playing") return;
+    state.pulseCharge = 0;
+    state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
+
+    let cleared = 0;
+    state.projectiles = state.projectiles.filter((proj) => {
+      if (proj.type === "shard") {
+        const px = CENTER.x + Math.cos(proj.angle) * proj.distance;
+        const py = CENTER.y + Math.sin(proj.angle) * proj.distance;
+        spawnParticles(px, py, "#4de2ff", 10);
+        cleared += 1;
+        return false;
+      }
+      return true;
+    });
+
+    if (cleared > 0) {
+      state.score += cleared * 25;
+    }
+    updateHud();
+  }
+
+  function handleRingCollision(proj, ringIndex) {
+    const ring = state.rings[ringIndex];
+    const inGate = Math.abs(angleDiff(proj.angle, ring.angle)) <= ring.gateWidth * 0.5;
+    const px = CENTER.x + Math.cos(proj.angle) * proj.distance;
+    const py = CENTER.y + Math.sin(proj.angle) * proj.distance;
+
+    if (inGate) {
+      proj.passedRings.add(ringIndex);
+      return true; // keep traveling inward
+    }
+
+    // Blocked by solid brass arc
+    if (proj.type === "shard") {
+      state.score += 15 * state.combo;
+      state.pulseCharge = Math.min(100, state.pulseCharge + 10);
+      spawnParticles(px, py, "#b967ff", 10);
+    } else {
+      state.combo = 1;
+      spawnParticles(px, py, "#ffbe4d", 8);
+    }
+    updateHud();
+    return false;
+  }
+
+  function handleCoreImpact(proj) {
+    const px = CENTER.x + Math.cos(proj.angle) * CORE_RADIUS;
+    const py = CENTER.y + Math.sin(proj.angle) * CORE_RADIUS;
+
+    if (proj.type === "ember") {
+      state.score += 30 * state.combo;
+      state.combo = Math.min(8, state.combo + 1);
+      state.stability = Math.min(100, state.stability + 4);
+      state.pulseCharge = Math.min(100, state.pulseCharge + 18);
+      spawnParticles(px, py, "#ffbe4d", 14);
+    } else {
+      state.combo = 1;
+      state.stability = Math.max(0, state.stability - 20);
+      spawnParticles(px, py, "#ff3b30", 18);
+      if (state.stability <= 0) {
+        endGame();
+      }
+    }
+    updateHud();
+  }
+
+  function update(dt) {
+    if (state.mode !== "playing") return;
+
+    state.elapsed += dt;
+
+    // Rotate active ring
+    const ring = state.rings[state.activeRing];
+    let dir = 0;
+    if (state.keys.has("ArrowLeft") || state.keys.has("KeyA")) dir -= 1;
+    if (state.keys.has("ArrowRight") || state.keys.has("KeyD")) dir += 1;
+    if (dir !== 0) {
+      ring.angle = normalizeAngle(ring.angle + dir * ring.speed * dt);
+    }
+
+    // Spawn projectiles
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnProjectile();
+      const interval = Math.max(0.42, 1.35 - state.elapsed * 0.012);
+      state.spawnTimer = interval;
+    }
+
+    // Update projectiles
+    const survivors = [];
+    for (const proj of state.projectiles) {
+      proj.distance -= proj.speed * dt;
+
+      let alive = true;
+      for (let i = state.rings.length - 1; i >= 0; i -= 1) {
+        const ringRadius = state.rings[i].radius;
+        const halfThick = state.rings[i].thickness * 0.5 + proj.radius * 0.5;
+        if (!proj.passedRings.has(i) && Math.abs(proj.distance - ringRadius) <= halfThick) {
+          alive = handleRingCollision(proj, i);
+          break;
+        }
+      }
+
+      if (!alive) continue;
+
+      if (proj.distance <= CORE_RADIUS + proj.radius * 0.4) {
+        handleCoreImpact(proj);
+        continue;
+      }
+
+      survivors.push(proj);
+    }
+    state.projectiles = survivors;
+
+    // Update pulse wave
+    if (state.pulseWave) {
+      state.pulseWave.radius += 520 * dt;
+      state.pulseWave.alpha = Math.max(0, 1 - state.pulseWave.radius / state.pulseWave.maxRadius);
+      if (state.pulseWave.radius >= state.pulseWave.maxRadius) {
+        state.pulseWave = null;
+      }
+    }
+
+    // Update particles
+    state.particles = state.particles.filter((p) => {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      return p.life > 0;
+    });
+  }
+
+  function drawBackground() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle radial observatory grid
+    ctx.save();
+    ctx.strokeStyle = "rgba(184, 137, 68, 0.08)";
+    ctx.lineWidth = 1;
+    for (let r = 80; r <= 360; r += 70) {
+      ctx.beginPath();
+      ctx.arc(CENTER.x, CENTER.y, r, 0, TAU);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * TAU;
+      ctx.beginPath();
+      ctx.moveTo(CENTER.x + Math.cos(a) * CORE_RADIUS, CENTER.y + Math.sin(a) * CORE_RADIUS);
+      ctx.lineTo(CENTER.x + Math.cos(a) * 380, CENTER.y + Math.sin(a) * 380);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawCore() {
+    const glow = ctx.createRadialGradient(
+      CENTER.x,
+      CENTER.y,
+      8,
+      CENTER.x,
+      CENTER.y,
+      CORE_RADIUS * 1.8
+    );
+    glow.addColorStop(0, "#fff2b2");
+    glow.addColorStop(0.45, "#ff7b29");
+    glow.addColorStop(1, "rgba(255, 60, 20, 0)");
+
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(CENTER.x, CENTER.y, CORE_RADIUS * 1.8, 0, TAU);
+    ctx.fill();
+
+    ctx.fillStyle = "#ff5a1f";
+    ctx.beginPath();
+    ctx.arc(CENTER.x, CENTER.y, CORE_RADIUS, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = "#ffd17a";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  function drawRings() {
+    state.rings.forEach((ring, index) => {
+      const isActive = index === state.activeRing;
+      const start = ring.angle + ring.gateWidth * 0.5;
+      const end = ring.angle + TAU - ring.gateWidth * 0.5;
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineWidth = ring.thickness;
+      ctx.strokeStyle = isActive ? "#f5c16c" : "#7c5b32";
+      if (isActive) {
+        ctx.shadowColor = "rgba(255, 190, 77, 0.45)";
+        ctx.shadowBlur = 14;
+      }
+
+      ctx.beginPath();
+      ctx.arc(CENTER.x, CENTER.y, ring.radius, start, end);
+      ctx.stroke();
+
+      // Gate marker ticks
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = isActive ? "#4de2ff" : "rgba(255, 255, 255, 0.25)";
+      const gx = CENTER.x + Math.cos(ring.angle) * ring.radius;
+      const gy = CENTER.y + Math.sin(ring.angle) * ring.radius;
+      ctx.beginPath();
+      ctx.arc(gx, gy, isActive ? 4.5 : 3, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  function drawProjectiles() {
+    for (const proj of state.projectiles) {
+      const x = CENTER.x + Math.cos(proj.angle) * proj.distance;
+      const y = CENTER.y + Math.sin(proj.angle) * proj.distance;
+
+      ctx.save();
+      if (proj.type === "ember") {
+        ctx.fillStyle = "#ffbe4d";
+        ctx.shadowColor = "#ff7b29";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(x, y, proj.radius, 0, TAU);
+        ctx.fill();
+      } else {
+        ctx.translate(x, y);
+        ctx.rotate(proj.angle);
+        ctx.fillStyle = "#6e2b62";
+        ctx.strokeStyle = "#ff4d6d";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(proj.radius, 0);
+        ctx.lineTo(-proj.radius * 0.8, proj.radius * 0.75);
+        ctx.lineTo(-proj.radius * 0.4, 0);
+        ctx.lineTo(-proj.radius * 0.8, -proj.radius * 0.75);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawEffects() {
+    if (state.pulseWave) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(77, 226, 255, ${state.pulseWave.alpha})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(CENTER.x, CENTER.y, state.pulseWave.radius, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    drawBackground();
+    drawRings();
+    drawCore();
+    drawProjectiles();
+    drawEffects();
+  }
+
+  function loop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - state.lastTime) / 1000 || 0);
+    state.lastTime = timestamp;
+
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  function startGame() {
+    resetGame();
+    state.mode = "playing";
+    ui.overlay.classList.add("hidden");
+  }
+
+  function togglePause() {
+    if (state.mode === "playing") {
+      state.mode = "paused";
+      ui.overlayTitle.textContent = "Paused";
+      ui.overlaySubtitle.textContent = "The astrolabe rings are locked in place.";
+      ui.startBtn.textContent = "Resume";
+      ui.overlay.classList.remove("hidden");
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      ui.overlay.classList.add("hidden");
+    }
+  }
+
+  function endGame() {
+    state.mode = "gameover";
+    ui.overlayTitle.textContent = "Core Fractured";
+    ui.overlaySubtitle.innerHTML = `Final Score: <strong>${state.score}</strong>`;
+    ui.startBtn.textContent = "Reignite Core";
+    ui.overlay.classList.remove("hidden");
+  }
+
+  window.addEventListener("keydown", (e) => {
+    state.keys.add(e.code);
+
+    if (e.code === "KeyW" || e.code === "ArrowUp") {
+      state.activeRing = (state.activeRing + 1) % state.rings.length;
+    } else if (e.code === "KeyS" || e.code === "ArrowDown") {
+      state.activeRing = (state.activeRing - 1 + state.rings.length) % state.rings.length;
+    } else if (e.code === "Digit1") {
+      state.activeRing = 0;
+    } else if (e.code === "Digit2") {
+      state.activeRing = 1;
+    } else if (e.code === "Digit3") {
+      state.activeRing = 2;
+    } else if (e.code === "Space") {
+      e.preventDefault();
+      triggerPulse();
+    } else if (e.code === "KeyP") {
+      togglePause();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    state.keys.delete(e.code);
+  });
+
+  ui.startBtn.addEventListener("click", () => {
+    if (state.mode === "paused") {
+      togglePause();
+    } else {
+      startGame();
+    }
+  });
+
+  resetGame();
+  requestAnimationFrame(loop);
+})();
