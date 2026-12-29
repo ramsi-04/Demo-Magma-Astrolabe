@@ -68,6 +68,9 @@
     stability: 100,
     pulseCharge: 0,
     activeRing: 0,
+    dragRing: null,
+    dragOffset: 0,
+    ringsAligned: false,
     player: {
       x: CENTER.x,
       y: CENTER.y + 150,
@@ -266,8 +269,9 @@
     }
 
     // Independent ambient rotation for all three rings
-    for (const r of state.rings) {
-      r.angle = normalizeAngle(r.angle + r.autoSpeed * dt);
+    for (let i = 0; i < state.rings.length; i += 1) {
+      if (state.dragRing === i) continue;
+      state.rings[i].angle = normalizeAngle(state.rings[i].angle + state.rings[i].autoSpeed * dt);
     }
 
     // Rotate active ring with Q / E
@@ -278,6 +282,12 @@
     if (dir !== 0) {
       ring.angle = normalizeAngle(ring.angle + dir * ring.speed * dt);
     }
+
+    // Check if all three ring gates are aligned
+    const a0 = state.rings[0].angle;
+    const d1 = Math.abs(angleDiff(state.rings[1].angle, a0));
+    const d2 = Math.abs(angleDiff(state.rings[2].angle, a0));
+    state.ringsAligned = d1 <= 0.22 && d2 <= 0.22;
 
     // Spawn projectiles
     state.spawnTimer -= dt;
@@ -574,15 +584,53 @@
         ctx.stroke();
       }
 
-      // Gate marker
+      // Gate marker & alignment guide
+      if (isActive) {
+        ctx.strokeStyle = "rgba(77, 226, 255, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(CENTER.x + Math.cos(ring.angle) * CORE_RADIUS, CENTER.y + Math.sin(ring.angle) * CORE_RADIUS);
+        ctx.lineTo(CENTER.x + Math.cos(ring.angle) * (ring.radius + 26), CENTER.y + Math.sin(ring.angle) * (ring.radius + 26));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       ctx.fillStyle = isActive ? "#4de2ff" : "rgba(255, 255, 255, 0.28)";
       const gx = CENTER.x + Math.cos(ring.angle) * ring.radius;
       const gy = CENTER.y + Math.sin(ring.angle) * ring.radius;
       ctx.beginPath();
-      ctx.arc(gx, gy, isActive ? 5 : 3.2, 0, TAU);
+      ctx.arc(gx, gy, isActive ? 5.5 : 3.2, 0, TAU);
       ctx.fill();
       ctx.restore();
     });
+
+    // Visual feedback when all three gates are aligned
+    if (state.ringsAligned) {
+      const avgAngle = state.rings[0].angle;
+      ctx.save();
+      ctx.strokeStyle = "rgba(77, 226, 255, 0.75)";
+      ctx.shadowColor = "#4de2ff";
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(CENTER.x + Math.cos(avgAngle) * CORE_RADIUS, CENTER.y + Math.sin(avgAngle) * CORE_RADIUS);
+      ctx.lineTo(CENTER.x + Math.cos(avgAngle) * 320, CENTER.y + Math.sin(avgAngle) * 320);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Active ring & alignment status label
+    const active = state.rings[state.activeRing];
+    ctx.save();
+    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "rgba(247, 239, 228, 0.85)";
+    ctx.fillText(`ACTIVE: ${state.activeRing + 1} · ${active.name.toUpperCase()}`, 18, 28);
+    if (state.ringsAligned) {
+      ctx.fillStyle = "#4de2ff";
+      ctx.fillText("GATES ALIGNED", 18, 48);
+    }
+    ctx.restore();
   }
 
   function drawProjectiles() {
@@ -726,6 +774,9 @@
       state.activeRing = 1;
     } else if (e.code === "Digit3") {
       state.activeRing = 2;
+    } else if (e.code === "Tab") {
+      e.preventDefault();
+      state.activeRing = (state.activeRing + 1) % state.rings.length;
     } else if (e.code === "Space") {
       e.preventDefault();
       triggerPulse();
@@ -737,6 +788,64 @@
   window.addEventListener("keyup", (e) => {
     state.keys.delete(e.code);
   });
+
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+    };
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (state.mode !== "playing") return;
+    const pos = getCanvasCoords(e);
+    const dx = pos.x - CENTER.x;
+    const dy = pos.y - CENTER.y;
+    const dist = Math.hypot(dx, dy);
+
+    let closest = -1;
+    let bestDiff = 36;
+    state.rings.forEach((ring, i) => {
+      const diff = Math.abs(dist - ring.radius);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        closest = i;
+      }
+    });
+
+    if (closest !== -1) {
+      state.activeRing = closest;
+      state.dragRing = closest;
+      state.dragOffset = angleDiff(state.rings[closest].angle, Math.atan2(dy, dx));
+      canvas.setPointerCapture(e.pointerId);
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (state.dragRing === null || state.mode !== "playing") return;
+    const pos = getCanvasCoords(e);
+    const pointerAngle = Math.atan2(pos.y - CENTER.y, pos.x - CENTER.x);
+    state.rings[state.dragRing].angle = normalizeAngle(pointerAngle + state.dragOffset);
+  });
+
+  function endDrag() {
+    state.dragRing = null;
+  }
+
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (state.mode !== "playing") return;
+      e.preventDefault();
+      const ring = state.rings[state.activeRing];
+      ring.angle = normalizeAngle(ring.angle + Math.sign(e.deltaY) * 0.14);
+    },
+    { passive: false }
+  );
 
   ui.startBtn.addEventListener("click", () => {
     if (state.mode === "paused") {
