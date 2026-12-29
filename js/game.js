@@ -248,43 +248,178 @@
   }
 
   function drawBackground() {
+    const t = state.lastTime * 0.001;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Subtle radial observatory grid
+    // Deep subterranean cavern gradient
+    const cavernGrad = ctx.createRadialGradient(
+      CENTER.x,
+      CENTER.y,
+      60,
+      CENTER.x,
+      CENTER.y,
+      460
+    );
+    cavernGrad.addColorStop(0, "#24110f");
+    cavernGrad.addColorStop(0.55, "#150b0c");
+    cavernGrad.addColorStop(1, "#090507");
+    ctx.fillStyle = cavernGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Glowing molten lava channels snaking through the cavern floor
     ctx.save();
-    ctx.strokeStyle = "rgba(184, 137, 68, 0.08)";
-    ctx.lineWidth = 1;
-    for (let r = 80; r <= 360; r += 70) {
+    const lavaPulse = 0.72 + Math.sin(t * 2.1) * 0.18;
+    const lavaChannels = [
+      [
+        [40, 120],
+        [170, 210],
+        [285, 290],
+        [345, 355],
+      ],
+      [
+        [760, 150],
+        [635, 230],
+        [520, 300],
+        [450, 360],
+      ],
+      [
+        [90, 700],
+        [210, 610],
+        [305, 515],
+        [360, 445],
+      ],
+      [
+        [720, 690],
+        [600, 595],
+        [505, 505],
+        [445, 445],
+      ],
+    ];
+
+    for (const pts of lavaChannels) {
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      // Outer magma glow
+      ctx.strokeStyle = `rgba(255, 78, 20, ${0.22 * lavaPulse})`;
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i += 1) {
+        ctx.lineTo(pts[i][0], pts[i][1]);
+      }
+      ctx.stroke();
+
+      // Bright molten core
+      ctx.strokeStyle = `rgba(255, 168, 56, ${0.72 * lavaPulse})`;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Basalt cavern ledges & angular rock surfaces framing the arena
+    ctx.save();
+    const basaltLedges = [
+      [
+        [0, 0],
+        [210, 0],
+        [165, 68],
+        [82, 108],
+        [0, 175],
+      ],
+      [
+        [800, 0],
+        [585, 0],
+        [630, 72],
+        [715, 118],
+        [800, 185],
+      ],
+      [
+        [0, 800],
+        [0, 610],
+        [75, 675],
+        [155, 730],
+        [220, 800],
+      ],
+      [
+        [800, 800],
+        [575, 800],
+        [645, 728],
+        [725, 670],
+        [800, 600],
+      ],
+    ];
+
+    for (const poly of basaltLedges) {
+      ctx.fillStyle = "#181417";
+      ctx.strokeStyle = "#33282b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(poly[0][0], poly[0][1]);
+      for (let i = 1; i < poly.length; i += 1) {
+        ctx.lineTo(poly[i][0], poly[i][1]);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Central astrolabe engraved stone & brass base plate
+    ctx.save();
+    ctx.strokeStyle = "rgba(184, 137, 68, 0.14)";
+    ctx.lineWidth = 1.5;
+    for (let r = 80; r <= 350; r += 68) {
       ctx.beginPath();
       ctx.arc(CENTER.x, CENTER.y, r, 0, TAU);
       ctx.stroke();
     }
+
+    // Degree ticks around the outer astrolabe dial
+    for (let i = 0; i < 72; i += 1) {
+      const a = (i / 72) * TAU;
+      const inner = i % 6 === 0 ? 326 : 336;
+      const outer = 346;
+      ctx.strokeStyle = i % 6 === 0 ? "rgba(255, 190, 77, 0.32)" : "rgba(184, 137, 68, 0.15)";
+      ctx.lineWidth = i % 6 === 0 ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(CENTER.x + Math.cos(a) * inner, CENTER.y + Math.sin(a) * inner);
+      ctx.lineTo(CENTER.x + Math.cos(a) * outer, CENTER.y + Math.sin(a) * outer);
+      ctx.stroke();
+    }
+
+    // Cardinal celestial spokes
+    ctx.strokeStyle = "rgba(184, 137, 68, 0.1)";
+    ctx.lineWidth = 1;
     for (let i = 0; i < 12; i += 1) {
       const a = (i / 12) * TAU;
       ctx.beginPath();
       ctx.moveTo(CENTER.x + Math.cos(a) * CORE_RADIUS, CENTER.y + Math.sin(a) * CORE_RADIUS);
-      ctx.lineTo(CENTER.x + Math.cos(a) * 380, CENTER.y + Math.sin(a) * 380);
+      ctx.lineTo(CENTER.x + Math.cos(a) * 346, CENTER.y + Math.sin(a) * 346);
       ctx.stroke();
     }
     ctx.restore();
   }
 
   function drawCore() {
+    const t = state.lastTime * 0.001;
+    const pulse = 1 + Math.sin(t * 3.2) * 0.05;
+
     const glow = ctx.createRadialGradient(
       CENTER.x,
       CENTER.y,
       8,
       CENTER.x,
       CENTER.y,
-      CORE_RADIUS * 1.8
+      CORE_RADIUS * 2.1 * pulse
     );
-    glow.addColorStop(0, "#fff2b2");
-    glow.addColorStop(0.45, "#ff7b29");
+    glow.addColorStop(0, "#fff5c2");
+    glow.addColorStop(0.42, "#ff7b29");
     glow.addColorStop(1, "rgba(255, 60, 20, 0)");
 
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(CENTER.x, CENTER.y, CORE_RADIUS * 1.8, 0, TAU);
+    ctx.arc(CENTER.x, CENTER.y, CORE_RADIUS * 2.1 * pulse, 0, TAU);
     ctx.fill();
 
     ctx.fillStyle = "#ff5a1f";
@@ -292,9 +427,25 @@
     ctx.arc(CENTER.x, CENTER.y, CORE_RADIUS, 0, TAU);
     ctx.fill();
 
+    // Brass astrolabe core bezel
     ctx.strokeStyle = "#ffd17a";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.stroke();
+
+    // Rotating inner astrolabe reticle
+    ctx.save();
+    ctx.translate(CENTER.x, CENTER.y);
+    ctx.rotate(t * 0.5);
+    ctx.strokeStyle = "rgba(255, 240, 190, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, CORE_RADIUS * 0.58, 0, TAU);
+    ctx.moveTo(-CORE_RADIUS * 0.72, 0);
+    ctx.lineTo(CORE_RADIUS * 0.72, 0);
+    ctx.moveTo(0, -CORE_RADIUS * 0.72);
+    ctx.lineTo(0, CORE_RADIUS * 0.72);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawRings() {
