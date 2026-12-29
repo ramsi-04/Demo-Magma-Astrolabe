@@ -74,6 +74,7 @@
     targetBearing: Math.PI / 3,
     puzzlesSolved: 0,
     solveFlash: 0,
+    spotlightAngle: 0,
     player: {
       x: CENTER.x,
       y: CENTER.y + 150,
@@ -331,6 +332,9 @@
     if (state.solveFlash > 0) {
       state.solveFlash = Math.max(0, state.solveFlash - dt);
     }
+
+    // Rotate chamber spotlight cone
+    state.spotlightAngle = normalizeAngle(state.spotlightAngle + 0.35 * dt);
 
     // Spawn projectiles
     state.spawnTimer -= dt;
@@ -825,12 +829,50 @@
     ctx.restore();
   }
 
+  function drawSpotlightOverlay() {
+    const halfCone = 0.44;
+    const startAngle = state.spotlightAngle - halfCone;
+    const endAngle = state.spotlightAngle + halfCone;
+    const reach = 580;
+
+    // Darken surrounding chamber outside the rotating spotlight cone
+    ctx.save();
+    ctx.fillStyle = "rgba(4, 2, 5, 0.78)";
+    ctx.beginPath();
+    ctx.rect(0, 0, canvas.width, canvas.height);
+
+    // Spotlight wedge cutout
+    ctx.moveTo(CENTER.x, CENTER.y);
+    ctx.arc(CENTER.x, CENTER.y, reach, startAngle, endAngle);
+    ctx.closePath();
+
+    // Small core visibility cutout so the magma core always glows
+    ctx.moveTo(CENTER.x + CORE_RADIUS * 1.6, CENTER.y);
+    ctx.arc(CENTER.x, CENTER.y, CORE_RADIUS * 1.6, 0, TAU);
+
+    ctx.fill("evenodd");
+
+    // Subtle illuminated beam tint inside the cone
+    const beamGrad = ctx.createRadialGradient(CENTER.x, CENTER.y, CORE_RADIUS, CENTER.x, CENTER.y, reach);
+    beamGrad.addColorStop(0, "rgba(255, 210, 140, 0.14)");
+    beamGrad.addColorStop(0.6, "rgba(77, 226, 255, 0.06)");
+    beamGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(CENTER.x, CENTER.y);
+    ctx.arc(CENTER.x, CENTER.y, reach, startAngle, endAngle);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawRings();
     drawCore();
     drawProjectiles();
     drawPlayer();
+    drawSpotlightOverlay();
     drawEffects();
   }
 
