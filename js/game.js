@@ -12,6 +12,7 @@
     overlay: document.getElementById("overlay"),
     overlayTitle: document.getElementById("overlay-title"),
     overlaySubtitle: document.getElementById("overlay-subtitle"),
+    levelSelect: document.getElementById("level-select"),
     startBtn: document.getElementById("start-btn"),
   };
 
@@ -61,6 +62,16 @@
     },
   ];
 
+  const LEVEL_INFO = [
+    { level: 1, label: "Tutorial" },
+    { level: 2, label: "Spotlight" },
+    { level: 3, label: "Pillars" },
+    { level: 4, label: "Orbiting" },
+    { level: 5, label: "Final" },
+  ];
+
+  const STORAGE_KEY = "magma_astrolabe_unlocked";
+
   const state = {
     mode: "title", // "title" | "playing" | "paused" | "gameover"
     score: 0,
@@ -74,6 +85,8 @@
     targetBearing: Math.PI / 3,
     puzzlesSolved: 0,
     level: 1,
+    selectedLevel: 1,
+    unlockedLevel: Math.max(1, Math.min(5, Number(localStorage.getItem(STORAGE_KEY)) || 1)),
     solveFlash: 0,
     timeLeft: 45,
     spotlightAngle: 0,
@@ -171,17 +184,17 @@
     }));
   }
 
-  function resetGame() {
+  function resetGame(startLevel = state.selectedLevel || 1) {
     state.score = 0;
     state.combo = 1;
     state.stability = 100;
     state.pulseCharge = 0;
     state.activeRing = 0;
     state.ringsAligned = false;
-    state.puzzlesSolved = 0;
-    state.level = 1;
+    state.puzzlesSolved = startLevel - 1;
+    state.level = startLevel;
     state.solveFlash = 0;
-    state.timeLeft = 45;
+    state.timeLeft = startLevel >= 5 ? 20 : Math.max(25, 45 - (startLevel - 1) * 2);
     pickNextTargetBearing();
     state.player.x = CENTER.x;
     state.player.y = CENTER.y + 150;
@@ -400,6 +413,11 @@
       }
 
       state.level += 1;
+      if (state.level > state.unlockedLevel) {
+        state.unlockedLevel = Math.min(5, state.level);
+        localStorage.setItem(STORAGE_KEY, String(state.unlockedLevel));
+        renderLevelSelect();
+      }
       state.timeLeft = state.level >= 5 ? 20 : Math.max(25, 45 - state.puzzlesSolved * 2);
       state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
       const tx = CENTER.x + Math.cos(state.targetBearing) * 362;
@@ -1154,8 +1172,28 @@
     requestAnimationFrame(loop);
   }
 
+  function renderLevelSelect() {
+    ui.levelSelect.innerHTML = "";
+    for (const info of LEVEL_INFO) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const unlocked = info.level <= state.unlockedLevel;
+      btn.className = `level-btn${info.level === state.selectedLevel ? " selected" : ""}`;
+      btn.disabled = !unlocked;
+      btn.innerHTML = `<span>L${info.level}</span><span class="level-btn-sub">${
+        unlocked ? info.label : "Locked"
+      }</span>`;
+      btn.addEventListener("click", () => {
+        if (!unlocked) return;
+        state.selectedLevel = info.level;
+        renderLevelSelect();
+      });
+      ui.levelSelect.appendChild(btn);
+    }
+  }
+
   function startGame() {
-    resetGame();
+    resetGame(state.selectedLevel);
     state.mode = "playing";
     ui.overlay.classList.add("hidden");
   }
@@ -1166,6 +1204,7 @@
       ui.overlayTitle.textContent = "Paused";
       ui.overlaySubtitle.textContent = "The astrolabe rings are locked in place.";
       ui.startBtn.textContent = "Resume";
+      ui.levelSelect.classList.add("hidden");
       ui.overlay.classList.remove("hidden");
     } else if (state.mode === "paused") {
       state.mode = "playing";
@@ -1179,6 +1218,8 @@
     const detail = subtitle ? `${subtitle}<br>` : "";
     ui.overlaySubtitle.innerHTML = `${detail}Final Score: <strong>${state.score}</strong>`;
     ui.startBtn.textContent = "Reignite Core";
+    ui.levelSelect.classList.remove("hidden");
+    renderLevelSelect();
     ui.overlay.classList.remove("hidden");
   }
 
@@ -1272,6 +1313,7 @@
     }
   });
 
+  renderLevelSelect();
   resetGame();
   requestAnimationFrame(loop);
 })();
