@@ -111,7 +111,8 @@
   }
 
   function checkStarTriangulation() {
-    const tolerance = state.level >= 4 ? 0.12 : state.level >= 3 ? 0.16 : 0.22;
+    const tolerance =
+      state.level >= 5 ? 0.09 : state.level >= 4 ? 0.12 : state.level >= 3 ? 0.16 : 0.22;
     const target = state.targetBearing;
     const ringMatches = state.rings.map(
       (ring) => Math.abs(angleDiff(ring.angle, target)) <= tolerance
@@ -357,8 +358,9 @@
       p.angle = Math.atan2(p.vy, p.vx);
     }
 
-    // Independent ambient rotation for all three rings (faster in Level 3+ and 4+)
-    const ringSpeedMult = state.level >= 4 ? 1.7 : state.level >= 3 ? 1.35 : 1;
+    // Independent ambient rotation for all three rings (faster in Level 3+, 4+, and 5)
+    const ringSpeedMult =
+      state.level >= 5 ? 2.0 : state.level >= 4 ? 1.7 : state.level >= 3 ? 1.35 : 1;
     for (let i = 0; i < state.rings.length; i += 1) {
       if (state.dragRing === i) continue;
       state.rings[i].angle = normalizeAngle(
@@ -381,14 +383,24 @@
 
     if (triangulated && state.solveFlash <= 0) {
       state.puzzlesSolved += 1;
-      state.level += 1;
       state.lastSolvePoints = 250 * state.combo;
       state.score += state.lastSolvePoints;
       state.combo = Math.min(8, state.combo + 1);
       state.stability = Math.min(100, state.stability + 15);
       state.pulseCharge = Math.min(100, state.pulseCharge + 35);
       state.solveFlash = 1.8;
-      state.timeLeft = Math.max(25, 45 - state.puzzlesSolved * 2);
+
+      if (state.level >= 5) {
+        updateHud();
+        endGame(
+          "Dawn Averted!",
+          "You mastered the Magma Astrolabe and conquered Level 5!"
+        );
+        return;
+      }
+
+      state.level += 1;
+      state.timeLeft = state.level >= 5 ? 20 : Math.max(25, 45 - state.puzzlesSolved * 2);
       state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
       const tx = CENTER.x + Math.cos(state.targetBearing) * 362;
       const ty = CENTER.y + Math.sin(state.targetBearing) * 362;
@@ -412,17 +424,19 @@
       return;
     }
 
-    // Rotate chamber spotlight cone
-    state.spotlightAngle = normalizeAngle(state.spotlightAngle + 0.35 * dt);
+    // Rotate chamber spotlight cone (faster in Level 5)
+    const spotlightSpeed = state.level >= 5 ? 0.55 : 0.35;
+    state.spotlightAngle = normalizeAngle(state.spotlightAngle + spotlightSpeed * dt);
 
     // Update basalt vents (inactive -> warning -> active eruption); disabled in Level 1 tutorial
     if (state.level > 1) {
-      const warnDur = state.level >= 4 ? 0.9 : state.level >= 3 ? 1.2 : 1.6;
-      const activeDur = state.level >= 4 ? 1.4 : state.level >= 3 ? 1.3 : 1.2;
+      const warnDur = state.level >= 5 ? 0.75 : state.level >= 4 ? 0.9 : state.level >= 3 ? 1.2 : 1.6;
+      const activeDur = state.level >= 5 ? 1.5 : state.level >= 4 ? 1.4 : state.level >= 3 ? 1.3 : 1.2;
+      const ventOrbitSpeed = state.level >= 5 ? 0.58 : 0.42;
       state.vents.forEach((vent, idx) => {
         // Level 4+: moving basalt vents orbiting the chamber
         if (state.level >= 4) {
-          vent.baseAngle = normalizeAngle(vent.baseAngle + vent.orbitDir * 0.42 * dt);
+          vent.baseAngle = normalizeAngle(vent.baseAngle + vent.orbitDir * ventOrbitSpeed * dt);
           vent.x = CENTER.x + Math.cos(vent.baseAngle) * vent.orbitRadius;
           vent.y = CENTER.y + Math.sin(vent.baseAngle) * vent.orbitRadius;
         }
@@ -453,8 +467,10 @@
           }
           if (vent.timer <= 0) {
             vent.status = "inactive";
-            // Level 3+: timed alternating wave eruptions; Level 4+: faster hazard cycles
-            if (state.level >= 4) {
+            // Level 3+: timed alternating wave eruptions; Level 4+/5: faster hazard cycles
+            if (state.level >= 5) {
+              vent.timer = idx % 2 === 0 ? 1.4 : 1.9;
+            } else if (state.level >= 4) {
               vent.timer = idx % 2 === 0 ? 1.8 : 2.4;
             } else {
               vent.timer = state.level >= 3 ? (idx % 2 === 0 ? 2.5 : 3.8) : 4.0 + Math.random() * 3.0;
@@ -1059,7 +1075,7 @@
   }
 
   function drawSpotlightOverlay() {
-    const halfCone = 0.44;
+    const halfCone = state.level >= 5 ? 0.3 : 0.44;
     const startAngle = state.spotlightAngle - halfCone;
     const endAngle = state.spotlightAngle + halfCone;
     const reach = 580;
