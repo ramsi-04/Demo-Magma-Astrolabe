@@ -844,7 +844,7 @@
     ctx.fillStyle = "rgba(247, 239, 228, 0.85)";
     ctx.fillText(`ACTIVE: ${state.activeRing + 1} · ${active.name.toUpperCase()}`, 18, 28);
     ctx.fillStyle = "#4de2ff";
-    ctx.fillText(`TARGET STAR: ${deg}° (${alignedCount}/3 RINGS)`, 18, 48);
+    ctx.fillText(`LVL ${state.level} · TARGET STAR: ${deg}° (${alignedCount}/3 RINGS)`, 18, 48);
 
     // Player 3 HP gems in top-right corner
     ctx.textAlign = "right";
@@ -1051,7 +1051,9 @@
     drawCore();
     drawProjectiles();
     drawPlayer();
-    drawSpotlightOverlay();
+    if (state.level >= 2) {
+      drawSpotlightOverlay();
+    }
     drawEffects();
   }
 
