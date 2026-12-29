@@ -73,6 +73,7 @@
     ringsAligned: false,
     targetBearing: Math.PI / 3,
     puzzlesSolved: 0,
+    level: 1,
     solveFlash: 0,
     timeLeft: 45,
     spotlightAngle: 0,
@@ -158,6 +159,7 @@
     state.activeRing = 0;
     state.ringsAligned = false;
     state.puzzlesSolved = 0;
+    state.level = 1;
     state.solveFlash = 0;
     state.timeLeft = 45;
     pickNextTargetBearing();
@@ -341,6 +343,7 @@
 
     if (triangulated && state.solveFlash <= 0) {
       state.puzzlesSolved += 1;
+      state.level += 1;
       state.lastSolvePoints = 250 * state.combo;
       state.score += state.lastSolvePoints;
       state.combo = Math.min(8, state.combo + 1);
@@ -374,36 +377,38 @@
     // Rotate chamber spotlight cone
     state.spotlightAngle = normalizeAngle(state.spotlightAngle + 0.35 * dt);
 
-    // Update basalt vents (inactive -> warning -> active eruption)
-    for (const vent of state.vents) {
-      vent.timer -= dt;
-      if (vent.status === "inactive") {
-        if (vent.timer <= 0) {
-          vent.status = "warning";
-          vent.timer = 1.6;
-        }
-      } else if (vent.status === "warning") {
-        if (vent.timer <= 0) {
-          vent.status = "active";
-          vent.timer = 1.2;
-          vent.hasHitPlayer = false;
-          spawnParticles(vent.x, vent.y, "#ff5a1f", 16);
-        }
-      } else if (vent.status === "active") {
-        const dist = Math.hypot(state.player.x - vent.x, state.player.y - vent.y);
-        if (state.player.invulnTimer <= 0 && dist <= vent.radius + state.player.radius) {
-          state.player.hp = Math.max(0, state.player.hp - 1);
-          state.player.invulnTimer = 1.5;
-          state.combo = 1;
-          spawnParticles(state.player.x, state.player.y, "#ff3b30", 16);
-          updateHud();
-          if (state.player.hp <= 0) {
-            endGame();
+    // Update basalt vents (inactive -> warning -> active eruption); disabled in Level 1 tutorial
+    if (state.level > 1) {
+      for (const vent of state.vents) {
+        vent.timer -= dt;
+        if (vent.status === "inactive") {
+          if (vent.timer <= 0) {
+            vent.status = "warning";
+            vent.timer = 1.6;
           }
-        }
-        if (vent.timer <= 0) {
-          vent.status = "inactive";
-          vent.timer = 4.0 + Math.random() * 3.0;
+        } else if (vent.status === "warning") {
+          if (vent.timer <= 0) {
+            vent.status = "active";
+            vent.timer = 1.2;
+            vent.hasHitPlayer = false;
+            spawnParticles(vent.x, vent.y, "#ff5a1f", 16);
+          }
+        } else if (vent.status === "active") {
+          const dist = Math.hypot(state.player.x - vent.x, state.player.y - vent.y);
+          if (state.player.invulnTimer <= 0 && dist <= vent.radius + state.player.radius) {
+            state.player.hp = Math.max(0, state.player.hp - 1);
+            state.player.invulnTimer = 1.5;
+            state.combo = 1;
+            spawnParticles(state.player.x, state.player.y, "#ff3b30", 16);
+            updateHud();
+            if (state.player.hp <= 0) {
+              endGame();
+            }
+          }
+          if (vent.timer <= 0) {
+            vent.status = "inactive";
+            vent.timer = 4.0 + Math.random() * 3.0;
+          }
         }
       }
     }
@@ -860,6 +865,30 @@
     ctx.fillStyle = state.timeLeft <= 10 ? "#ff4d6d" : "#ffbe4d";
     ctx.fillText(`DAWN IN: ${state.timeLeft.toFixed(1)}s`, canvas.width - 18, 48);
     ctx.textAlign = "left";
+
+    // Level 1 Tutorial Chamber prompt
+    if (state.level === 1 && state.mode === "playing") {
+      ctx.fillStyle = "rgba(18, 12, 16, 0.82)";
+      ctx.strokeStyle = "rgba(184, 137, 68, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(CENTER.x - 310, canvas.height - 62, 620, 44, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffbe4d";
+      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("LEVEL 1 · TUTORIAL CHAMBER (VENTS INACTIVE)", CENTER.x, canvas.height - 43);
+      ctx.fillStyle = "rgba(247, 239, 228, 0.9)";
+      ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(
+        "Move: WASD / Arrows  |  Select Ring: 1-3 or Click  |  Rotate: Q/E, Drag, or Scroll to align all 3 gates",
+        CENTER.x,
+        canvas.height - 26
+      );
+      ctx.textAlign = "left";
+    }
 
     // Prominent success banner when puzzle is solved
     if (state.solveFlash > 0) {
