@@ -78,6 +78,7 @@
     timeLeft: 45,
     spotlightAngle: 0,
     vents: [],
+    pillars: [],
     player: {
       x: CENTER.x,
       y: CENTER.y + 150,
@@ -110,7 +111,7 @@
   }
 
   function checkStarTriangulation() {
-    const tolerance = 0.22;
+    const tolerance = state.level >= 3 ? 0.16 : 0.22;
     const target = state.targetBearing;
     const ringMatches = state.rings.map(
       (ring) => Math.abs(angleDiff(ring.angle, target)) <= tolerance
@@ -123,8 +124,9 @@
   }
 
   function pickNextTargetBearing() {
-    const slot = Math.floor(Math.random() * 12);
-    state.targetBearing = (slot / 12) * TAU;
+    const divisions = state.level >= 3 ? 24 : 12;
+    const slot = Math.floor(Math.random() * divisions);
+    state.targetBearing = (slot / divisions) * TAU;
   }
 
   function createVents() {
@@ -142,6 +144,20 @@
       });
     }
     return vents;
+  }
+
+  function createPillars() {
+    const pillars = [];
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * TAU + Math.PI / 4;
+      const r = 235;
+      pillars.push({
+        x: CENTER.x + Math.cos(a) * r,
+        y: CENTER.y + Math.sin(a) * r,
+        radius: 18,
+      });
+    }
+    return pillars;
   }
 
   function createRings() {
@@ -172,6 +188,7 @@
     state.player.invulnTimer = 0;
     state.rings = createRings();
     state.vents = createVents();
+    state.pillars = createPillars();
     state.projectiles = [];
     state.particles = [];
     state.pulseWave = null;
@@ -318,14 +335,32 @@
     p.x = Math.max(p.radius, Math.min(canvas.width - p.radius, p.x));
     p.y = Math.max(p.radius, Math.min(canvas.height - p.radius, p.y));
 
+    // Level 3+ basalt pillar obstacles
+    if (state.level >= 3) {
+      for (const pillar of state.pillars) {
+        const dx = p.x - pillar.x;
+        const dy = p.y - pillar.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = p.radius + pillar.radius;
+        if (dist > 0 && dist < minDist) {
+          const push = minDist - dist;
+          p.x += (dx / dist) * push;
+          p.y += (dy / dist) * push;
+        }
+      }
+    }
+
     if (Math.hypot(p.vx, p.vy) > 10) {
       p.angle = Math.atan2(p.vy, p.vx);
     }
 
-    // Independent ambient rotation for all three rings
+    // Independent ambient rotation for all three rings (faster in Level 3+)
+    const ringSpeedMult = state.level >= 3 ? 1.35 : 1;
     for (let i = 0; i < state.rings.length; i += 1) {
       if (state.dragRing === i) continue;
-      state.rings[i].angle = normalizeAngle(state.rings[i].angle + state.rings[i].autoSpeed * dt);
+      state.rings[i].angle = normalizeAngle(
+        state.rings[i].angle + state.rings[i].autoSpeed * ringSpeedMult * dt
+      );
     }
 
     // Rotate active ring with Q / E
@@ -379,17 +414,19 @@
 
     // Update basalt vents (inactive -> warning -> active eruption); disabled in Level 1 tutorial
     if (state.level > 1) {
-      for (const vent of state.vents) {
+      const warnDur = state.level >= 3 ? 1.2 : 1.6;
+      const activeDur = state.level >= 3 ? 1.3 : 1.2;
+      state.vents.forEach((vent, idx) => {
         vent.timer -= dt;
         if (vent.status === "inactive") {
           if (vent.timer <= 0) {
             vent.status = "warning";
-            vent.timer = 1.6;
+            vent.timer = warnDur;
           }
         } else if (vent.status === "warning") {
           if (vent.timer <= 0) {
             vent.status = "active";
-            vent.timer = 1.2;
+            vent.timer = activeDur;
             vent.hasHitPlayer = false;
             spawnParticles(vent.x, vent.y, "#ff5a1f", 16);
           }
@@ -407,10 +444,11 @@
           }
           if (vent.timer <= 0) {
             vent.status = "inactive";
-            vent.timer = 4.0 + Math.random() * 3.0;
+            // Level 3+: timed alternating wave eruptions
+            vent.timer = state.level >= 3 ? (idx % 2 === 0 ? 2.5 : 3.8) : 4.0 + Math.random() * 3.0;
           }
         }
-      }
+      });
     }
 
     // Spawn projectiles
@@ -1044,9 +1082,30 @@
     ctx.restore();
   }
 
+  function drawPillars() {
+    if (state.level < 3) return;
+    for (const pillar of state.pillars) {
+      ctx.save();
+      ctx.fillStyle = "#1a1518";
+      ctx.strokeStyle = "#5c4238";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(pillar.x, pillar.y, pillar.radius, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 106, 43, 0.25)";
+      ctx.beginPath();
+      ctx.arc(pillar.x, pillar.y, pillar.radius * 0.45, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function render() {
     drawBackground();
     drawVents();
+    drawPillars();
     drawRings();
     drawCore();
     drawProjectiles();
