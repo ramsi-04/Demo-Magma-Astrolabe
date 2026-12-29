@@ -111,7 +111,7 @@
   }
 
   function checkStarTriangulation() {
-    const tolerance = state.level >= 3 ? 0.16 : 0.22;
+    const tolerance = state.level >= 4 ? 0.12 : state.level >= 3 ? 0.16 : 0.22;
     const target = state.targetBearing;
     const ringMatches = state.rings.map(
       (ring) => Math.abs(angleDiff(ring.angle, target)) <= tolerance
@@ -137,6 +137,9 @@
       vents.push({
         x: CENTER.x + Math.cos(a) * r,
         y: CENTER.y + Math.sin(a) * r,
+        baseAngle: a,
+        orbitRadius: r,
+        orbitDir: i % 2 === 0 ? 1 : -1,
         radius: 24,
         status: "inactive", // "inactive" | "warning" | "active"
         timer: 2.0 + i * 1.1,
@@ -354,8 +357,8 @@
       p.angle = Math.atan2(p.vy, p.vx);
     }
 
-    // Independent ambient rotation for all three rings (faster in Level 3+)
-    const ringSpeedMult = state.level >= 3 ? 1.35 : 1;
+    // Independent ambient rotation for all three rings (faster in Level 3+ and 4+)
+    const ringSpeedMult = state.level >= 4 ? 1.7 : state.level >= 3 ? 1.35 : 1;
     for (let i = 0; i < state.rings.length; i += 1) {
       if (state.dragRing === i) continue;
       state.rings[i].angle = normalizeAngle(
@@ -414,9 +417,15 @@
 
     // Update basalt vents (inactive -> warning -> active eruption); disabled in Level 1 tutorial
     if (state.level > 1) {
-      const warnDur = state.level >= 3 ? 1.2 : 1.6;
-      const activeDur = state.level >= 3 ? 1.3 : 1.2;
+      const warnDur = state.level >= 4 ? 0.9 : state.level >= 3 ? 1.2 : 1.6;
+      const activeDur = state.level >= 4 ? 1.4 : state.level >= 3 ? 1.3 : 1.2;
       state.vents.forEach((vent, idx) => {
+        // Level 4+: moving basalt vents orbiting the chamber
+        if (state.level >= 4) {
+          vent.baseAngle = normalizeAngle(vent.baseAngle + vent.orbitDir * 0.42 * dt);
+          vent.x = CENTER.x + Math.cos(vent.baseAngle) * vent.orbitRadius;
+          vent.y = CENTER.y + Math.sin(vent.baseAngle) * vent.orbitRadius;
+        }
         vent.timer -= dt;
         if (vent.status === "inactive") {
           if (vent.timer <= 0) {
@@ -444,8 +453,12 @@
           }
           if (vent.timer <= 0) {
             vent.status = "inactive";
-            // Level 3+: timed alternating wave eruptions
-            vent.timer = state.level >= 3 ? (idx % 2 === 0 ? 2.5 : 3.8) : 4.0 + Math.random() * 3.0;
+            // Level 3+: timed alternating wave eruptions; Level 4+: faster hazard cycles
+            if (state.level >= 4) {
+              vent.timer = idx % 2 === 0 ? 1.8 : 2.4;
+            } else {
+              vent.timer = state.level >= 3 ? (idx % 2 === 0 ? 2.5 : 3.8) : 4.0 + Math.random() * 3.0;
+            }
           }
         }
       });
