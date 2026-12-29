@@ -39,12 +39,42 @@ body {
   width: min(800px, 94vw);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  gap: 8px 12px;
   padding: 10px 16px;
   background: var(--bg-panel);
   border: 1px solid rgba(184, 137, 68, 0.35);
   border-radius: 10px;
   backdrop-filter: blur(6px);
+}
+
+.hp-pips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.hp-pip {
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  background: #ff4d6d;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 8px rgba(255, 77, 109, 0.45);
+}
+
+.hp-pip.lost {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow: none;
+}
+
+.hud-value.urgent {
+  color: #ff4d6d;
+}
+
+.hud-value.aligned {
+  color: var(--accent-pulse);
 }
 
 .hud-item {

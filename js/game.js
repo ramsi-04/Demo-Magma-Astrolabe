@@ -5,6 +5,10 @@
   const ctx = canvas.getContext("2d");
 
   const ui = {
+    level: document.getElementById("level-value"),
+    timer: document.getElementById("timer-value"),
+    hpPips: document.getElementById("hp-pips"),
+    alignment: document.getElementById("alignment-value"),
     score: document.getElementById("score-value"),
     combo: document.getElementById("combo-value"),
     stability: document.getElementById("stability-fill"),
@@ -322,6 +326,21 @@
   }
 
   function updateHud() {
+    ui.level.textContent = String(state.level);
+    ui.timer.textContent = `${state.timeLeft.toFixed(1)}s`;
+    ui.timer.classList.toggle("urgent", state.timeLeft <= 10);
+
+    const { alignedCount, triangulated } = checkStarTriangulation();
+    ui.alignment.textContent = triangulated ? "ALIGNED!" : `${alignedCount}/3`;
+    ui.alignment.classList.toggle("aligned", triangulated);
+
+    ui.hpPips.innerHTML = "";
+    for (let i = 0; i < state.player.maxHp; i += 1) {
+      const pip = document.createElement("span");
+      pip.className = `hp-pip${i < state.player.hp ? "" : " lost"}`;
+      ui.hpPips.appendChild(pip);
+    }
+
     ui.score.textContent = String(state.score);
     ui.combo.textContent = `x${state.combo}`;
     ui.stability.style.width = `${Math.max(0, state.stability)}%`;
@@ -498,8 +517,10 @@
     }
 
     // Check star bearing triangulation alignment
-    const { triangulated } = checkStarTriangulation();
+    const { alignedCount, triangulated } = checkStarTriangulation();
     state.ringsAligned = triangulated;
+    ui.alignment.textContent = triangulated ? "ALIGNED!" : `${alignedCount}/3`;
+    ui.alignment.classList.toggle("aligned", triangulated);
 
     if (triangulated && state.solveFlash <= 0) {
       state.puzzlesSolved += 1;
@@ -543,6 +564,8 @@
 
     // Countdown timer before dawn
     state.timeLeft = Math.max(0, state.timeLeft - dt);
+    ui.timer.textContent = `${state.timeLeft.toFixed(1)}s`;
+    ui.timer.classList.toggle("urgent", state.timeLeft <= 10);
     if (state.timeLeft <= 0) {
       endGame("Dawn Has Broken", "The sun rose before the astrolabe was aligned.");
       return;
