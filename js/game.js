@@ -1428,6 +1428,7 @@
 
   function showVictoryScreen() {
     state.mode = "victory";
+    state.selectedLevel = 1;
     ui.overlayTitle.textContent = "Dawn Averted!";
     ui.overlaySubtitle.innerHTML = `You conquered all 5 levels of the Magma Astrolabe!<br>Final Score: <strong>${state.score}</strong>`;
     ui.instructionsPanel.classList.add("hidden");
@@ -1450,6 +1451,8 @@
   function togglePause() {
     if (state.mode === "playing") {
       state.mode = "paused";
+      state.keys.clear();
+      state.dragRing = null;
       ui.overlayTitle.textContent = "Paused";
       ui.overlaySubtitle.textContent = "The astrolabe rings are locked in place.";
       ui.instructionsPanel.classList.add("hidden");
@@ -1498,9 +1501,14 @@
     } else if (e.code === "Space") {
       e.preventDefault();
       triggerPulse();
-    } else if (e.code === "KeyP") {
+    } else if (e.code === "KeyP" || e.code === "Escape") {
       togglePause();
     }
+  });
+
+  window.addEventListener("blur", () => {
+    state.keys.clear();
+    state.dragRing = null;
   });
 
   window.addEventListener("keyup", (e) => {
