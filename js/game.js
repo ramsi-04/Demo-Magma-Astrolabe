@@ -32,6 +32,15 @@
     stability: 100,
     pulseCharge: 0,
     activeRing: 0,
+    player: {
+      x: CENTER.x,
+      y: CENTER.y + 150,
+      vx: 0,
+      vy: 0,
+      radius: 14,
+      speed: 260,
+      angle: -Math.PI / 2,
+    },
     rings: [],
     projectiles: [],
     particles: [],
@@ -64,6 +73,11 @@
     state.stability = 100;
     state.pulseCharge = 0;
     state.activeRing = 0;
+    state.player.x = CENTER.x;
+    state.player.y = CENTER.y + 150;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.angle = -Math.PI / 2;
     state.rings = createRings();
     state.projectiles = [];
     state.particles = [];
@@ -186,11 +200,40 @@
 
     state.elapsed += dt;
 
-    // Rotate active ring
+    // Smooth player movement (WASD + Arrow keys) clamped to screen boundaries
+    let moveX = 0;
+    let moveY = 0;
+    if (state.keys.has("KeyA") || state.keys.has("ArrowLeft")) moveX -= 1;
+    if (state.keys.has("KeyD") || state.keys.has("ArrowRight")) moveX += 1;
+    if (state.keys.has("KeyW") || state.keys.has("ArrowUp")) moveY -= 1;
+    if (state.keys.has("KeyS") || state.keys.has("ArrowDown")) moveY += 1;
+
+    if (moveX !== 0 && moveY !== 0) {
+      const inv = 1 / Math.SQRT2;
+      moveX *= inv;
+      moveY *= inv;
+    }
+
+    const p = state.player;
+    const accel = 14;
+    p.vx += (moveX * p.speed - p.vx) * Math.min(1, accel * dt);
+    p.vy += (moveY * p.speed - p.vy) * Math.min(1, accel * dt);
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Keep player within screen boundaries
+    p.x = Math.max(p.radius, Math.min(canvas.width - p.radius, p.x));
+    p.y = Math.max(p.radius, Math.min(canvas.height - p.radius, p.y));
+
+    if (Math.hypot(p.vx, p.vy) > 10) {
+      p.angle = Math.atan2(p.vy, p.vx);
+    }
+
+    // Rotate active ring with Q / E
     const ring = state.rings[state.activeRing];
     let dir = 0;
-    if (state.keys.has("ArrowLeft") || state.keys.has("KeyA")) dir -= 1;
-    if (state.keys.has("ArrowRight") || state.keys.has("KeyD")) dir += 1;
+    if (state.keys.has("KeyQ")) dir -= 1;
+    if (state.keys.has("KeyE")) dir += 1;
     if (dir !== 0) {
       ring.angle = normalizeAngle(ring.angle + dir * ring.speed * dt);
     }
@@ -533,11 +576,45 @@
     }
   }
 
+  function drawPlayer() {
+    const p = state.player;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+
+    // Subtle ember aura
+    ctx.fillStyle = "rgba(77, 226, 255, 0.16)";
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius * 1.45, 0, TAU);
+    ctx.fill();
+
+    // Brass & obsidian keeper body
+    ctx.fillStyle = "#24191c";
+    ctx.strokeStyle = "#f5c16c";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    // Directional visor / lantern
+    ctx.fillStyle = "#4de2ff";
+    ctx.beginPath();
+    ctx.moveTo(p.radius + 4, 0);
+    ctx.lineTo(p.radius - 5, -5);
+    ctx.lineTo(p.radius - 5, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawRings();
     drawCore();
     drawProjectiles();
+    drawPlayer();
     drawEffects();
   }
 
@@ -580,11 +657,7 @@
   window.addEventListener("keydown", (e) => {
     state.keys.add(e.code);
 
-    if (e.code === "KeyW" || e.code === "ArrowUp") {
-      state.activeRing = (state.activeRing + 1) % state.rings.length;
-    } else if (e.code === "KeyS" || e.code === "ArrowDown") {
-      state.activeRing = (state.activeRing - 1 + state.rings.length) % state.rings.length;
-    } else if (e.code === "Digit1") {
+    if (e.code === "Digit1") {
       state.activeRing = 0;
     } else if (e.code === "Digit2") {
       state.activeRing = 1;
