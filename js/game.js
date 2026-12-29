@@ -84,6 +84,9 @@
       radius: 14,
       speed: 260,
       angle: -Math.PI / 2,
+      hp: 3,
+      maxHp: 3,
+      invulnTimer: 0,
     },
     rings: [],
     projectiles: [],
@@ -161,6 +164,8 @@
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.angle = -Math.PI / 2;
+    state.player.hp = state.player.maxHp;
+    state.player.invulnTimer = 0;
     state.rings = createRings();
     state.vents = createVents();
     state.projectiles = [];
@@ -352,6 +357,10 @@
       state.solveFlash = Math.max(0, state.solveFlash - dt);
     }
 
+    if (state.player.invulnTimer > 0) {
+      state.player.invulnTimer = Math.max(0, state.player.invulnTimer - dt);
+    }
+
     // Rotate chamber spotlight cone
     state.spotlightAngle = normalizeAngle(state.spotlightAngle + 0.35 * dt);
 
@@ -372,13 +381,13 @@
         }
       } else if (vent.status === "active") {
         const dist = Math.hypot(state.player.x - vent.x, state.player.y - vent.y);
-        if (!vent.hasHitPlayer && dist <= vent.radius + state.player.radius) {
-          vent.hasHitPlayer = true;
-          state.stability = Math.max(0, state.stability - 15);
+        if (state.player.invulnTimer <= 0 && dist <= vent.radius + state.player.radius) {
+          state.player.hp = Math.max(0, state.player.hp - 1);
+          state.player.invulnTimer = 1.5;
           state.combo = 1;
-          spawnParticles(state.player.x, state.player.y, "#ff3b30", 14);
+          spawnParticles(state.player.x, state.player.y, "#ff3b30", 16);
           updateHud();
-          if (state.stability <= 0) {
+          if (state.player.hp <= 0) {
             endGame();
           }
         }
@@ -822,6 +831,24 @@
     ctx.fillStyle = "#4de2ff";
     ctx.fillText(`TARGET STAR: ${deg}° (${alignedCount}/3 RINGS)`, 18, 48);
 
+    // Player 3 HP gems in top-right corner
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(247, 239, 228, 0.85)";
+    ctx.fillText("HP", canvas.width - 78, 28);
+    for (let i = 0; i < state.player.maxHp; i += 1) {
+      const gx = canvas.width - 58 + i * 20;
+      const gy = 23;
+      ctx.fillStyle = i < state.player.hp ? "#ff4d6d" : "rgba(255, 255, 255, 0.14)";
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 7);
+      ctx.lineTo(gx + 6, gy);
+      ctx.lineTo(gx, gy + 7);
+      ctx.lineTo(gx - 6, gy);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.textAlign = "left";
+
     // Prominent success banner when puzzle is solved
     if (state.solveFlash > 0) {
       const alpha = Math.min(1, state.solveFlash * 1.4);
@@ -906,6 +933,9 @@
   function drawPlayer() {
     const p = state.player;
     ctx.save();
+    if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 12) % 2 === 0) {
+      ctx.globalAlpha = 0.35;
+    }
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
 
