@@ -28,6 +28,63 @@
   const CORE_RADIUS = 44;
   const TAU = Math.PI * 2;
 
+  let audioCtx = null;
+  let lastRotateSfx = 0;
+
+  function getAudioCtx() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type = "sine", gainVal = 0.08, endFreq = null) {
+    const ac = getAudioCtx();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  const sfx = {
+    rotate() {
+      const now = performance.now();
+      if (now - lastRotateSfx < 120) return;
+      lastRotateSfx = now;
+      playTone(320, 0.045, "triangle", 0.04, 240);
+    },
+    align() {
+      playTone(523.25, 0.16, "sine", 0.09);
+      setTimeout(() => playTone(783.99, 0.24, "sine", 0.09), 90);
+    },
+    eruption() {
+      playTone(110, 0.28, "sawtooth", 0.07, 45);
+    },
+    damage() {
+      playTone(210, 0.22, "square", 0.09, 65);
+    },
+    victory() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.22, "triangle", 0.09), i * 110);
+      });
+    },
+  };
+
   const RING_CONFIGS = [
     {
       name: "Solar Brass",
@@ -514,6 +571,7 @@
     if (state.keys.has("KeyE")) dir += 1;
     if (dir !== 0) {
       ring.angle = normalizeAngle(ring.angle + dir * ring.speed * dt);
+      sfx.rotate();
     }
 
     // Check star bearing triangulation alignment
@@ -536,11 +594,14 @@
       }
 
       if (state.level >= 5) {
+        sfx.victory();
         saveProgress();
         updateHud();
         showVictoryScreen();
         return;
       }
+
+      sfx.align();
 
       const completedLevel = state.level;
       state.level += 1;
@@ -593,6 +654,7 @@
             vent.status = "active";
             vent.timer = activeDur;
             vent.hasHitPlayer = false;
+            sfx.eruption();
             spawnParticles(vent.x, vent.y, "#ff5a1f", 16);
           }
         } else if (vent.status === "active") {
@@ -601,6 +663,7 @@
             state.player.hp = Math.max(0, state.player.hp - 1);
             state.player.invulnTimer = 1.5;
             state.combo = 1;
+            sfx.damage();
             spawnParticles(state.player.x, state.player.y, "#ff3b30", 16);
             updateHud();
             if (state.player.hp <= 0) {
@@ -1482,6 +1545,7 @@
     const pos = getCanvasCoords(e);
     const pointerAngle = Math.atan2(pos.y - CENTER.y, pos.x - CENTER.x);
     state.rings[state.dragRing].angle = normalizeAngle(pointerAngle + state.dragOffset);
+    sfx.rotate();
   });
 
   function endDrag() {
@@ -1498,6 +1562,7 @@
       e.preventDefault();
       const ring = state.rings[state.activeRing];
       ring.angle = normalizeAngle(ring.angle + Math.sign(e.deltaY) * 0.14);
+      sfx.rotate();
     },
     { passive: false }
   );
