@@ -71,6 +71,9 @@
     dragRing: null,
     dragOffset: 0,
     ringsAligned: false,
+    targetBearing: Math.PI / 3,
+    puzzlesSolved: 0,
+    solveFlash: 0,
     player: {
       x: CENTER.x,
       y: CENTER.y + 150,
@@ -99,6 +102,11 @@
     return d > Math.PI ? d - TAU : d;
   }
 
+  function pickNextTargetBearing() {
+    const slot = Math.floor(Math.random() * 12);
+    state.targetBearing = (slot / 12) * TAU;
+  }
+
   function createRings() {
     return RING_CONFIGS.map((cfg, index) => ({
       ...cfg,
@@ -112,6 +120,10 @@
     state.stability = 100;
     state.pulseCharge = 0;
     state.activeRing = 0;
+    state.ringsAligned = false;
+    state.puzzlesSolved = 0;
+    state.solveFlash = 0;
+    pickNextTargetBearing();
     state.player.x = CENTER.x;
     state.player.y = CENTER.y + 150;
     state.player.vx = 0;
@@ -283,11 +295,31 @@
       ring.angle = normalizeAngle(ring.angle + dir * ring.speed * dt);
     }
 
-    // Check if all three ring gates are aligned
-    const a0 = state.rings[0].angle;
-    const d1 = Math.abs(angleDiff(state.rings[1].angle, a0));
-    const d2 = Math.abs(angleDiff(state.rings[2].angle, a0));
-    state.ringsAligned = d1 <= 0.22 && d2 <= 0.22;
+    // Check if all three ring gates are aligned with the target star bearing
+    const target = state.targetBearing;
+    const alignedToTarget = state.rings.every(
+      (r) => Math.abs(angleDiff(r.angle, target)) <= 0.22
+    );
+    state.ringsAligned = alignedToTarget;
+
+    if (alignedToTarget && state.solveFlash <= 0) {
+      state.puzzlesSolved += 1;
+      state.score += 250 * state.combo;
+      state.combo = Math.min(8, state.combo + 1);
+      state.stability = Math.min(100, state.stability + 15);
+      state.pulseCharge = Math.min(100, state.pulseCharge + 35);
+      state.solveFlash = 0.9;
+      state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
+      const tx = CENTER.x + Math.cos(target) * 362;
+      const ty = CENTER.y + Math.sin(target) * 362;
+      spawnParticles(tx, ty, "#4de2ff", 24);
+      pickNextTargetBearing();
+      updateHud();
+    }
+
+    if (state.solveFlash > 0) {
+      state.solveFlash = Math.max(0, state.solveFlash - dt);
+    }
 
     // Spawn projectiles
     state.spawnTimer -= dt;
@@ -620,15 +652,58 @@
       ctx.restore();
     }
 
-    // Active ring & alignment status label
+    // Star bearing clues around the chamber
+    const t = state.lastTime * 0.001;
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * TAU;
+      const sx = CENTER.x + Math.cos(a) * 362;
+      const sy = CENTER.y + Math.sin(a) * 362;
+      const isTarget = Math.abs(angleDiff(a, state.targetBearing)) < 0.05;
+
+      ctx.save();
+      if (isTarget) {
+        const pulse = 1 + Math.sin(t * 5) * 0.2;
+        ctx.fillStyle = "#4de2ff";
+        ctx.shadowColor = "#4de2ff";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6.5 * pulse, 0, TAU);
+        ctx.fill();
+
+        // Target bearing guide ray
+        ctx.strokeStyle = "rgba(77, 226, 255, 0.22)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(CENTER.x + Math.cos(a) * CORE_RADIUS, CENTER.y + Math.sin(a) * CORE_RADIUS);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = "rgba(255, 215, 140, 0.35)";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.5, 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Active ring & required star bearing alignment label
     const active = state.rings[state.activeRing];
+    const deg = Math.round((normalizeAngle(state.targetBearing) * 180) / Math.PI);
+    const alignedCount = state.rings.filter(
+      (r) => Math.abs(angleDiff(r.angle, state.targetBearing)) <= 0.22
+    ).length;
+
     ctx.save();
     ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "rgba(247, 239, 228, 0.85)";
     ctx.fillText(`ACTIVE: ${state.activeRing + 1} · ${active.name.toUpperCase()}`, 18, 28);
-    if (state.ringsAligned) {
-      ctx.fillStyle = "#4de2ff";
-      ctx.fillText("GATES ALIGNED", 18, 48);
+    ctx.fillStyle = "#4de2ff";
+    ctx.fillText(`TARGET STAR: ${deg}° (${alignedCount}/3 RINGS)`, 18, 48);
+    if (state.solveFlash > 0) {
+      ctx.fillStyle = "#ffbe4d";
+      ctx.fillText(`STAR ALIGNED! (+${250 * state.combo})`, 18, 68);
     }
     ctx.restore();
   }
