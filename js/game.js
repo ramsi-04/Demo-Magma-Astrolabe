@@ -102,6 +102,19 @@
     return d > Math.PI ? d - TAU : d;
   }
 
+  function checkStarTriangulation() {
+    const tolerance = 0.22;
+    const target = state.targetBearing;
+    const ringMatches = state.rings.map(
+      (ring) => Math.abs(angleDiff(ring.angle, target)) <= tolerance
+    );
+    const alignedCount = ringMatches.filter(Boolean).length;
+    return {
+      alignedCount,
+      triangulated: alignedCount === state.rings.length,
+    };
+  }
+
   function pickNextTargetBearing() {
     const slot = Math.floor(Math.random() * 12);
     state.targetBearing = (slot / 12) * TAU;
@@ -295,23 +308,21 @@
       ring.angle = normalizeAngle(ring.angle + dir * ring.speed * dt);
     }
 
-    // Check if all three ring gates are aligned with the target star bearing
-    const target = state.targetBearing;
-    const alignedToTarget = state.rings.every(
-      (r) => Math.abs(angleDiff(r.angle, target)) <= 0.22
-    );
-    state.ringsAligned = alignedToTarget;
+    // Check star bearing triangulation alignment
+    const { triangulated } = checkStarTriangulation();
+    state.ringsAligned = triangulated;
 
-    if (alignedToTarget && state.solveFlash <= 0) {
+    if (triangulated && state.solveFlash <= 0) {
       state.puzzlesSolved += 1;
-      state.score += 250 * state.combo;
+      state.lastSolvePoints = 250 * state.combo;
+      state.score += state.lastSolvePoints;
       state.combo = Math.min(8, state.combo + 1);
       state.stability = Math.min(100, state.stability + 15);
       state.pulseCharge = Math.min(100, state.pulseCharge + 35);
-      state.solveFlash = 0.9;
+      state.solveFlash = 1.8;
       state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
-      const tx = CENTER.x + Math.cos(target) * 362;
-      const ty = CENTER.y + Math.sin(target) * 362;
+      const tx = CENTER.x + Math.cos(state.targetBearing) * 362;
+      const ty = CENTER.y + Math.sin(state.targetBearing) * 362;
       spawnParticles(tx, ty, "#4de2ff", 24);
       pickNextTargetBearing();
       updateHud();
@@ -691,9 +702,7 @@
     // Active ring & required star bearing alignment label
     const active = state.rings[state.activeRing];
     const deg = Math.round((normalizeAngle(state.targetBearing) * 180) / Math.PI);
-    const alignedCount = state.rings.filter(
-      (r) => Math.abs(angleDiff(r.angle, state.targetBearing)) <= 0.22
-    ).length;
+    const { alignedCount } = checkStarTriangulation();
 
     ctx.save();
     ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
@@ -701,9 +710,30 @@
     ctx.fillText(`ACTIVE: ${state.activeRing + 1} · ${active.name.toUpperCase()}`, 18, 28);
     ctx.fillStyle = "#4de2ff";
     ctx.fillText(`TARGET STAR: ${deg}° (${alignedCount}/3 RINGS)`, 18, 48);
+
+    // Prominent success banner when puzzle is solved
     if (state.solveFlash > 0) {
+      const alpha = Math.min(1, state.solveFlash * 1.4);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(18, 12, 16, 0.88)";
+      ctx.strokeStyle = "#4de2ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(CENTER.x - 190, 68, 380, 56, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#4de2ff";
+      ctx.font = "700 16px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("STAR TRIANGULATION COMPLETE!", CENTER.x, 92);
       ctx.fillStyle = "#ffbe4d";
-      ctx.fillText(`STAR ALIGNED! (+${250 * state.combo})`, 18, 68);
+      ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText(
+        `PUZZLE #${state.puzzlesSolved} SOLVED · +${state.lastSolvePoints || 250} PTS`,
+        CENTER.x,
+        112
+      );
     }
     ctx.restore();
   }
