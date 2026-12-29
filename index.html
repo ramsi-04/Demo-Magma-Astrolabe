@@ -48,8 +48,22 @@
             <div><kbd>Space</kbd> Magma Pulse</div>
             <div><kbd>P</kbd> Pause</div>
           </div>
+          <div id="instructions-panel" class="instructions-panel hidden">
+            <ul class="instructions-list">
+              <li><strong>Move:</strong> <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> to dodge vents and pillars.</li>
+              <li><strong>Select Ring:</strong> Press <kbd>1</kbd>–<kbd>3</kbd>, <kbd>Tab</kbd>, or click a ring.</li>
+              <li><strong>Rotate Ring:</strong> Use <kbd>Q</kbd>/<kbd>E</kbd>, drag with the mouse, or scroll.</li>
+              <li><strong>Solve:</strong> Align all 3 ring gates with the glowing cyan Star Bearing before dawn.</li>
+              <li><strong>Magma Pulse:</strong> Press <kbd>Space</kbd> when charged to shatter Obsidian Shards.</li>
+            </ul>
+          </div>
           <div id="level-select" class="level-select" aria-label="Level selection"></div>
-          <button id="start-btn" type="button" class="primary-btn">Ignite Core</button>
+          <div class="overlay-actions">
+            <button id="start-btn" type="button" class="primary-btn">Ignite Core</button>
+            <button id="secondary-btn" type="button" class="secondary-btn hidden">Restart Level</button>
+            <button id="menu-btn" type="button" class="secondary-btn hidden">Main Menu</button>
+            <button id="instructions-btn" type="button" class="secondary-btn">Instructions</button>
+          </div>
         </div>
       </div>
     </section>

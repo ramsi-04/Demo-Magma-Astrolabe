@@ -12,8 +12,12 @@
     overlay: document.getElementById("overlay"),
     overlayTitle: document.getElementById("overlay-title"),
     overlaySubtitle: document.getElementById("overlay-subtitle"),
+    instructionsPanel: document.getElementById("instructions-panel"),
     levelSelect: document.getElementById("level-select"),
     startBtn: document.getElementById("start-btn"),
+    secondaryBtn: document.getElementById("secondary-btn"),
+    menuBtn: document.getElementById("menu-btn"),
+    instructionsBtn: document.getElementById("instructions-btn"),
   };
 
   const CENTER = { x: canvas.width / 2, y: canvas.height / 2 };
@@ -513,26 +517,20 @@
       if (state.level >= 5) {
         saveProgress();
         updateHud();
-        endGame(
-          "Dawn Averted!",
-          "You mastered the Magma Astrolabe and conquered Level 5!"
-        );
+        showVictoryScreen();
         return;
       }
 
+      const completedLevel = state.level;
       state.level += 1;
       if (state.level > state.unlockedLevel) {
         state.unlockedLevel = Math.min(5, state.level);
       }
       saveProgress();
       renderLevelSelect();
-      state.timeLeft = getLevelConfig(state.level).timeLimit;
-      state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
-      const tx = CENTER.x + Math.cos(state.targetBearing) * 362;
-      const ty = CENTER.y + Math.sin(state.targetBearing) * 362;
-      spawnParticles(tx, ty, "#4de2ff", 24);
-      pickNextTargetBearing();
       updateHud();
+      showLevelCompleteScreen(completedLevel);
+      return;
     }
 
     if (state.solveFlash > 0) {
@@ -1298,8 +1296,67 @@
     }
   }
 
-  function startGame() {
-    resetGame(state.selectedLevel);
+  function showMainMenu() {
+    state.mode = "title";
+    ui.overlayTitle.textContent = "Magma Astrolabe";
+    ui.overlaySubtitle.innerHTML =
+      "Align the brass ring gates to channel <strong>Solar Embers</strong> into the core, and block <strong>Obsidian Shards</strong> with solid arcs.";
+    ui.instructionsPanel.classList.add("hidden");
+    ui.levelSelect.classList.remove("hidden");
+    ui.startBtn.textContent = "Ignite Core";
+    ui.startBtn.classList.remove("hidden");
+    ui.secondaryBtn.classList.add("hidden");
+    ui.menuBtn.classList.add("hidden");
+    ui.instructionsBtn.classList.remove("hidden");
+    renderLevelSelect();
+    ui.overlay.classList.remove("hidden");
+  }
+
+  function showInstructions() {
+    ui.overlayTitle.textContent = "Instructions";
+    ui.overlaySubtitle.textContent = "Master the astrolabe and survive the volcanic chamber.";
+    ui.instructionsPanel.classList.remove("hidden");
+    ui.levelSelect.classList.add("hidden");
+    ui.startBtn.classList.add("hidden");
+    ui.secondaryBtn.classList.add("hidden");
+    ui.instructionsBtn.classList.add("hidden");
+    ui.menuBtn.classList.remove("hidden");
+    ui.overlay.classList.remove("hidden");
+  }
+
+  function showLevelCompleteScreen(completedLevel) {
+    state.mode = "levelcomplete";
+    state.selectedLevel = Math.min(5, completedLevel + 1);
+    ui.overlayTitle.textContent = `Level ${completedLevel} Complete!`;
+    ui.overlaySubtitle.innerHTML = `Star Triangulation Solved (+${state.lastSolvePoints} pts)<br>Score: <strong>${state.score}</strong>`;
+    ui.instructionsPanel.classList.add("hidden");
+    ui.levelSelect.classList.add("hidden");
+    ui.startBtn.textContent = `Next: Level ${state.level}`;
+    ui.startBtn.classList.remove("hidden");
+    ui.secondaryBtn.textContent = "Restart Level";
+    ui.secondaryBtn.classList.remove("hidden");
+    ui.menuBtn.classList.remove("hidden");
+    ui.instructionsBtn.classList.add("hidden");
+    ui.overlay.classList.remove("hidden");
+  }
+
+  function showVictoryScreen() {
+    state.mode = "victory";
+    ui.overlayTitle.textContent = "Dawn Averted!";
+    ui.overlaySubtitle.innerHTML = `You conquered all 5 levels of the Magma Astrolabe!<br>Final Score: <strong>${state.score}</strong>`;
+    ui.instructionsPanel.classList.add("hidden");
+    ui.levelSelect.classList.remove("hidden");
+    ui.startBtn.textContent = "Play Again";
+    ui.startBtn.classList.remove("hidden");
+    ui.secondaryBtn.classList.add("hidden");
+    ui.menuBtn.classList.remove("hidden");
+    ui.instructionsBtn.classList.add("hidden");
+    renderLevelSelect();
+    ui.overlay.classList.remove("hidden");
+  }
+
+  function startGame(level = state.selectedLevel) {
+    resetGame(level);
     state.mode = "playing";
     ui.overlay.classList.add("hidden");
   }
@@ -1309,8 +1366,14 @@
       state.mode = "paused";
       ui.overlayTitle.textContent = "Paused";
       ui.overlaySubtitle.textContent = "The astrolabe rings are locked in place.";
-      ui.startBtn.textContent = "Resume";
+      ui.instructionsPanel.classList.add("hidden");
       ui.levelSelect.classList.add("hidden");
+      ui.startBtn.textContent = "Resume";
+      ui.startBtn.classList.remove("hidden");
+      ui.secondaryBtn.textContent = "Restart Level";
+      ui.secondaryBtn.classList.remove("hidden");
+      ui.menuBtn.classList.remove("hidden");
+      ui.instructionsBtn.classList.add("hidden");
       ui.overlay.classList.remove("hidden");
     } else if (state.mode === "paused") {
       state.mode = "playing";
@@ -1323,8 +1386,13 @@
     ui.overlayTitle.textContent = title;
     const detail = subtitle ? `${subtitle}<br>` : "";
     ui.overlaySubtitle.innerHTML = `${detail}Final Score: <strong>${state.score}</strong>`;
-    ui.startBtn.textContent = "Reignite Core";
+    ui.instructionsPanel.classList.add("hidden");
     ui.levelSelect.classList.remove("hidden");
+    ui.startBtn.textContent = "Restart Level";
+    ui.startBtn.classList.remove("hidden");
+    ui.secondaryBtn.classList.add("hidden");
+    ui.menuBtn.classList.remove("hidden");
+    ui.instructionsBtn.classList.add("hidden");
     renderLevelSelect();
     ui.overlay.classList.remove("hidden");
   }
@@ -1414,12 +1482,30 @@
   ui.startBtn.addEventListener("click", () => {
     if (state.mode === "paused") {
       togglePause();
+    } else if (state.mode === "levelcomplete") {
+      startGame(state.level);
+    } else if (state.mode === "gameover") {
+      startGame(state.level);
     } else {
-      startGame();
+      startGame(state.selectedLevel);
     }
   });
 
-  renderLevelSelect();
+  ui.secondaryBtn.addEventListener("click", () => {
+    const restartTarget =
+      state.mode === "levelcomplete" ? Math.max(1, state.level - 1) : state.level;
+    startGame(restartTarget);
+  });
+
+  ui.menuBtn.addEventListener("click", () => {
+    showMainMenu();
+  });
+
+  ui.instructionsBtn.addEventListener("click", () => {
+    showInstructions();
+  });
+
+  showMainMenu();
   resetGame();
   requestAnimationFrame(loop);
 })();
