@@ -144,7 +144,37 @@
     return LEVEL_INFO[Math.max(0, Math.min(LEVEL_INFO.length - 1, level - 1))];
   }
 
-  const STORAGE_KEY = "magma_astrolabe_unlocked";
+  const STORAGE_KEY = "magma_astrolabe_progress";
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { unlockedLevel: 1, completedLevels: [] };
+      const parsed = JSON.parse(raw);
+      return {
+        unlockedLevel: Math.max(1, Math.min(5, Number(parsed.unlockedLevel) || 1)),
+        completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
+      };
+    } catch {
+      return { unlockedLevel: 1, completedLevels: [] };
+    }
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          unlockedLevel: state.unlockedLevel,
+          completedLevels: state.completedLevels,
+        })
+      );
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+
+  const initialProgress = loadProgress();
 
   const state = {
     mode: "title", // "title" | "playing" | "paused" | "gameover"
@@ -160,7 +190,8 @@
     puzzlesSolved: 0,
     level: 1,
     selectedLevel: 1,
-    unlockedLevel: Math.max(1, Math.min(5, Number(localStorage.getItem(STORAGE_KEY)) || 1)),
+    unlockedLevel: initialProgress.unlockedLevel,
+    completedLevels: initialProgress.completedLevels,
     solveFlash: 0,
     timeLeft: 45,
     spotlightAngle: 0,
@@ -475,7 +506,12 @@
       state.pulseCharge = Math.min(100, state.pulseCharge + 35);
       state.solveFlash = 1.8;
 
+      if (!state.completedLevels.includes(state.level)) {
+        state.completedLevels.push(state.level);
+      }
+
       if (state.level >= 5) {
+        saveProgress();
         updateHud();
         endGame(
           "Dawn Averted!",
@@ -487,9 +523,9 @@
       state.level += 1;
       if (state.level > state.unlockedLevel) {
         state.unlockedLevel = Math.min(5, state.level);
-        localStorage.setItem(STORAGE_KEY, String(state.unlockedLevel));
-        renderLevelSelect();
       }
+      saveProgress();
+      renderLevelSelect();
       state.timeLeft = getLevelConfig(state.level).timeLimit;
       state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
       const tx = CENTER.x + Math.cos(state.targetBearing) * 362;
@@ -1245,9 +1281,12 @@
       const btn = document.createElement("button");
       btn.type = "button";
       const unlocked = info.level <= state.unlockedLevel;
-      btn.className = `level-btn${info.level === state.selectedLevel ? " selected" : ""}`;
+      const completed = state.completedLevels.includes(info.level);
+      btn.className = `level-btn${info.level === state.selectedLevel ? " selected" : ""}${
+        completed ? " completed" : ""
+      }`;
       btn.disabled = !unlocked;
-      btn.innerHTML = `<span>L${info.level}</span><span class="level-btn-sub">${
+      btn.innerHTML = `<span>L${info.level}${completed ? " ✓" : ""}</span><span class="level-btn-sub">${
         unlocked ? info.label : "Locked"
       }</span>`;
       btn.addEventListener("click", () => {
