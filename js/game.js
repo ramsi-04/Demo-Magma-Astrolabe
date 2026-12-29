@@ -74,6 +74,7 @@
     targetBearing: Math.PI / 3,
     puzzlesSolved: 0,
     solveFlash: 0,
+    timeLeft: 45,
     spotlightAngle: 0,
     vents: [],
     player: {
@@ -158,6 +159,7 @@
     state.ringsAligned = false;
     state.puzzlesSolved = 0;
     state.solveFlash = 0;
+    state.timeLeft = 45;
     pickNextTargetBearing();
     state.player.x = CENTER.x;
     state.player.y = CENTER.y + 150;
@@ -345,6 +347,7 @@
       state.stability = Math.min(100, state.stability + 15);
       state.pulseCharge = Math.min(100, state.pulseCharge + 35);
       state.solveFlash = 1.8;
+      state.timeLeft = Math.max(25, 45 - state.puzzlesSolved * 2);
       state.pulseWave = { radius: CORE_RADIUS, maxRadius: 380, alpha: 1 };
       const tx = CENTER.x + Math.cos(state.targetBearing) * 362;
       const ty = CENTER.y + Math.sin(state.targetBearing) * 362;
@@ -359,6 +362,13 @@
 
     if (state.player.invulnTimer > 0) {
       state.player.invulnTimer = Math.max(0, state.player.invulnTimer - dt);
+    }
+
+    // Countdown timer before dawn
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft <= 0) {
+      endGame("Dawn Has Broken", "The sun rose before the astrolabe was aligned.");
+      return;
     }
 
     // Rotate chamber spotlight cone
@@ -847,6 +857,8 @@
       ctx.closePath();
       ctx.fill();
     }
+    ctx.fillStyle = state.timeLeft <= 10 ? "#ff4d6d" : "#ffbe4d";
+    ctx.fillText(`DAWN IN: ${state.timeLeft.toFixed(1)}s`, canvas.width - 18, 48);
     ctx.textAlign = "left";
 
     // Prominent success banner when puzzle is solved
@@ -1042,10 +1054,11 @@
     }
   }
 
-  function endGame() {
+  function endGame(title = "Core Fractured", subtitle = "") {
     state.mode = "gameover";
-    ui.overlayTitle.textContent = "Core Fractured";
-    ui.overlaySubtitle.innerHTML = `Final Score: <strong>${state.score}</strong>`;
+    ui.overlayTitle.textContent = title;
+    const detail = subtitle ? `${subtitle}<br>` : "";
+    ui.overlaySubtitle.innerHTML = `${detail}Final Score: <strong>${state.score}</strong>`;
     ui.startBtn.textContent = "Reignite Core";
     ui.overlay.classList.remove("hidden");
   }
