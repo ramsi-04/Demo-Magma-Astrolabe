@@ -20,9 +20,45 @@
   const TAU = Math.PI * 2;
 
   const RING_CONFIGS = [
-    { radius: 115, thickness: 14, gateWidth: 0.78, speed: 3.1 },
-    { radius: 195, thickness: 14, gateWidth: 0.68, speed: 2.5 },
-    { radius: 275, thickness: 14, gateWidth: 0.6, speed: 2.0 },
+    {
+      name: "Solar Brass",
+      radius: 115,
+      thickness: 14,
+      gateWidth: 0.78,
+      speed: 3.1,
+      autoSpeed: 0.22,
+      crustColor: "#3a291a",
+      trimColor: "#f5c16c",
+      inactiveTrim: "#9d763c",
+      glowColor: "rgba(245, 193, 108, 0.45)",
+      notchCount: 12,
+    },
+    {
+      name: "Basalt Copper",
+      radius: 195,
+      thickness: 18,
+      gateWidth: 0.68,
+      speed: 2.5,
+      autoSpeed: -0.16,
+      crustColor: "#261e20",
+      trimColor: "#e07a47",
+      inactiveTrim: "#8b4b2e",
+      glowColor: "rgba(224, 122, 71, 0.42)",
+      notchCount: 18,
+    },
+    {
+      name: "Obsidian Magma",
+      radius: 275,
+      thickness: 22,
+      gateWidth: 0.6,
+      speed: 2.0,
+      autoSpeed: 0.11,
+      crustColor: "#17131a",
+      trimColor: "#ff5a2f",
+      inactiveTrim: "#8f321e",
+      glowColor: "rgba(255, 90, 47, 0.42)",
+      notchCount: 24,
+    },
   ];
 
   const state = {
@@ -227,6 +263,11 @@
 
     if (Math.hypot(p.vx, p.vy) > 10) {
       p.angle = Math.atan2(p.vy, p.vx);
+    }
+
+    // Independent ambient rotation for all three rings
+    for (const r of state.rings) {
+      r.angle = normalizeAngle(r.angle + r.autoSpeed * dt);
     }
 
     // Rotate active ring with Q / E
@@ -499,24 +540,46 @@
 
       ctx.save();
       ctx.lineCap = "round";
-      ctx.lineWidth = ring.thickness;
-      ctx.strokeStyle = isActive ? "#f5c16c" : "#7c5b32";
-      if (isActive) {
-        ctx.shadowColor = "rgba(255, 190, 77, 0.45)";
-        ctx.shadowBlur = 14;
-      }
 
+      // Basalt-crust outer body
+      ctx.lineWidth = ring.thickness;
+      ctx.strokeStyle = ring.crustColor;
+      if (isActive) {
+        ctx.shadowColor = ring.glowColor;
+        ctx.shadowBlur = 16;
+      }
       ctx.beginPath();
       ctx.arc(CENTER.x, CENTER.y, ring.radius, start, end);
       ctx.stroke();
 
-      // Gate marker ticks
+      // Distinct metallic/magma inner trim
       ctx.shadowBlur = 0;
-      ctx.fillStyle = isActive ? "#4de2ff" : "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = Math.max(4, ring.thickness * 0.36);
+      ctx.strokeStyle = isActive ? ring.trimColor : ring.inactiveTrim;
+      ctx.beginPath();
+      ctx.arc(CENTER.x, CENTER.y, ring.radius, start, end);
+      ctx.stroke();
+
+      // Engraved basalt notches along the solid arc
+      ctx.strokeStyle = isActive ? "rgba(255, 240, 210, 0.45)" : "rgba(255, 255, 255, 0.14)";
+      ctx.lineWidth = 1.5;
+      const arcSpan = TAU - ring.gateWidth;
+      for (let i = 1; i < ring.notchCount; i += 1) {
+        const a = start + (i / ring.notchCount) * arcSpan;
+        const innerR = ring.radius - ring.thickness * 0.35;
+        const outerR = ring.radius + ring.thickness * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(CENTER.x + Math.cos(a) * innerR, CENTER.y + Math.sin(a) * innerR);
+        ctx.lineTo(CENTER.x + Math.cos(a) * outerR, CENTER.y + Math.sin(a) * outerR);
+        ctx.stroke();
+      }
+
+      // Gate marker
+      ctx.fillStyle = isActive ? "#4de2ff" : "rgba(255, 255, 255, 0.28)";
       const gx = CENTER.x + Math.cos(ring.angle) * ring.radius;
       const gy = CENTER.y + Math.sin(ring.angle) * ring.radius;
       ctx.beginPath();
-      ctx.arc(gx, gy, isActive ? 4.5 : 3, 0, TAU);
+      ctx.arc(gx, gy, isActive ? 5 : 3.2, 0, TAU);
       ctx.fill();
       ctx.restore();
     });
